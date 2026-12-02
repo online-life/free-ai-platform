@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
-const { mkdtemp, mkdir, readFile, rm, symlink, writeFile, chown, chmod } = require("node:fs/promises");
+const { cp, mkdtemp, mkdir, readFile, rm, symlink, writeFile, chown, chmod } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { createApiServer } = require("../../apps/api/dist/apps/api/src/main.js");
@@ -10,7 +10,6 @@ const { disconnectDatabase } = require("../../apps/api/dist/apps/api/src/infrast
 const { withTenantTransaction } = require("../../apps/api/dist/apps/api/src/infrastructure/database/transaction.js");
 const { createTestTenant } = require("./helpers/identity-fixture.cjs");
 
-const runtimeEntry = path.resolve("services/ai-runtime/dist/runtime-entry.js");
 const runtimeUid = 65534;
 const runtimeGid = 65534;
 
@@ -87,6 +86,10 @@ test("unprivileged local runtime pairs, executes scoped workspace jobs, cancels,
   await chown(workspacePath, runtimeUid, runtimeGid);
   await chown(path.join(workspacePath, "nested"), runtimeUid, runtimeGid);
   await chown(runtimeHome, runtimeUid, runtimeGid);
+  // /home/runner is not traversable by the runtime UID on hosted runners.
+  // Copy the compiled runtime into its private, owner-controlled temporary home.
+  const runtimeEntry = path.join(runtimeHome, "runtime-dist", "runtime-entry.js");
+  await cp(path.resolve("services/ai-runtime/dist"), path.join(runtimeHome, "runtime-dist"), { recursive: true });
   const workspaceKey = randomBytes(24).toString("base64url");
   expectedSecret = "runtime-integration-secret-must-not-be-logged";
   await writeFile(configPath, JSON.stringify({ "project-runtime": { path: workspacePath, workspaceKey, permissions: { read: true, write: true, delete: true, execute: true }, commands: { node: "/usr/bin/node" } } }), { mode: 0o600 });
