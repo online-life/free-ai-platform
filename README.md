@@ -82,7 +82,7 @@ The current adapter registry supports two connector identities:
 `OPENAI_COMPATIBLE` for remote HTTPS endpoints and
 `LOCAL_OPENAI_COMPATIBLE` for explicitly configured loopback endpoints. These
 are protocol-compatible connectors, not dedicated provider-brand integrations.
-There is no dedicated OpenCode or FreeLLMAPI integration in the current code.
+Only the generic connectors documented here are included; provider-specific agent engines are not bundled.
 
 The project request form selects only enabled, available, privacy-approved
 text-generation models classified as verified-free or self-hosted. Provider
