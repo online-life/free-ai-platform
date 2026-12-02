@@ -60,10 +60,10 @@ test("unprivileged local runtime pairs, executes scoped workspace jobs, cancels,
   async function jobResult(id, status) {
     const result = await waitFor(async () => {
       return withTenantTransaction({ tenantId: auth.tenantId, userId: login.body.user.id }, (tx) => tx.runtimeJob.findFirst({
-        where: { tenantId: auth.tenantId, id },
+        where: { tenantId: auth.tenantId, id, status: { in: ["SUCCEEDED", "FAILED", "CANCELLED"] } },
         select: { id: true, status: true, result: true, errorCode: true },
       }));
-    }, `runtime job ${id} terminal state`);
+    }, `runtime job ${id} terminal state`, () => `worker stdout=${workerOutput.slice(-2000)} worker stderr=${workerError.slice(-2000)}`);
     assert.equal(result.status, status, `runtime job expected ${status}, got ${result.status}; errorCode=${result.errorCode}; stdout=${workerOutput.slice(-2000)}; stderr=${workerError.slice(-2000)}`);
     return result;
   }
