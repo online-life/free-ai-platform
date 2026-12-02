@@ -95,7 +95,7 @@ jobs:
       - name: Build container image
         run: docker build --pull --tag free-ai-platform:ci .
       - name: Validate Compose configuration
-        run: docker compose config --quiet
+        run: docker compose --env-file .env.docker.example config --quiet
 
   security:
     name: Secret and source security scan
