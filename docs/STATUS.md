@@ -1,23 +1,100 @@
 # Free AI Platform Status
 
-Last verified: 2026-11-25. Publication status: **PUBLIC REPOSITORY PUBLISHED**. Production status: **NOT PRODUCTION READY**.
+Last reviewed: 2026-12-02. Repository visibility: **PUBLIC**. Release status:
+**HARDENING IN PROGRESS — NO STABLE RELEASE TAG HAS BEEN CREATED**.
 
-## Current authoritative status
+## Current release decision
 
-At the user's explicit direction, the current checkout's tracked changes and non-ignored untracked project files were committed and pushed to [online-life/free-ai-platform](https://github.com/online-life/free-ai-platform), a public repository. The initial publication commit is `bf1d0986663d4499a06f838fe0676ab9b6310b69` on `main`; GitHub confirmed 313 files and 123 directories and the remote commit matched local `main`. No force push or history rewrite was used.
+The public `main` branch is not yet a stable production release. Work is being
+performed on the pull request branch
+`hardening/production-closure-2026-12-02`. The release decision will be
+revisited only after required CI, security, installation, provider, and
+operational acceptance checks complete successfully.
 
-The public push does not change the production-readiness decision or clear provenance/license review. The five SVG assets and 79 skill-catalog entries remain unverified; they were included at the user's explicit direction. Two maintenance scripts had their embedded local database credentials removed before publication; their Prisma-only loopback URL no longer contains username/password data. Files excluded by `.gitignore` (including dependency installations, local environments, generated output, backup/candidate directories, and release archives) remain local and untouched. No release package was generated in the checkout.
+## Work completed in the hardening branch
 
-- The four identified high-severity production dependency advisories have patched versions in the lockfile. A fresh `pnpm audit --prod --audit-level=high` reported no known vulnerabilities.
-- Current resolved versions: `prisma` and `@prisma/client` 6.19.3, `zod` 4.6.7, `effect` 3.22.1, and `deepmerge-ts` 8.0.2.
-- Current implementation includes authentication, tenant/project APIs, central provider routing, Runtime management and job dispatch, and process sandbox support. Dedicated OpenCode and FreeLLMAPI integrations are absent; historical sections below do not describe current capabilities.
-- Current evidence: 124 Vitest tests across 18 files, 9 Node security/unit/web-startup tests, 31 focused Layer 01 tests, and six isolated E2E tests passed. The focused Layer 01 results overlap with Vitest. All 13 migrations were applied on each of three disposable local PostgreSQL databases. Core E2E used non-superuser/non-BYPASSRLS roles; operations backup/restore used its documented non-superuser BYPASSRLS role.
-- The `pnpm test` aggregate was not run as one command because its E2E runner uses a single database URL for suites requiring different PostgreSQL role attributes; the component suites were run separately. No skipped test was counted as passing.
-- A local mocked provider path passed within project E2E. No live external provider credentials or production deployment environment were available. Live provider execution, TLS/reverse-proxy operation, and authenticated full-browser administration acceptance remain unverified.
-- The final file-by-file classification covers 12,485 unique current/preserved paths: 7 modified tracked, 1 unchanged tracked, 305 untracked, 12,170 ignored, and 2 preserved-snapshot-only, including nine internal task-workspace files. The earlier “333 untracked files/directories” statement has no itemized manifest and cannot be reconciled exactly; the initial checkout measurement recorded 298 untracked files.
-- The source-package builder includes `docs` and `scripts` wholesale but omits root `LICENSE` and `NOTICE`. It therefore includes internal/sensitive candidates and cannot be used for publication as-is. Five SVG brand assets and all 79 skill-catalog entries have unresolved provenance/license review. Six existing release archives and their sidecars remain preserved and are not current verified releases.
+- Added a Docker Compose local evaluation stack for PostgreSQL, API, and web
+  console. PostgreSQL provisions a dedicated application role with
+  `NOSUPERUSER` and `NOBYPASSRLS`.
+- Added a one-command local setup script that generates a private `.env`
+  with independent random database passwords, a one-time bootstrap token,
+  and a 32-byte encryption key.
+- Added non-root container execution, database health checks, API/web health
+  checks, and a documented local-only network binding.
+- Expanded CI to provision PostgreSQL roles, apply migrations, build API/web/
+  Runtime, run the aggregate test pipeline, audit production dependencies,
+  scan for secrets, build the container, and validate Compose configuration.
+- Replaced silent-success security test fallbacks with imports from compiled
+  application code. Missing build output now fails the tests instead of
+  counting as success.
+- Separated the privileged backup/restore E2E database connection from the
+  non-superuser application E2E connection.
+- Updated source-release packaging to include LICENSE/NOTICE and deployment
+  files while excluding the unreviewed skill catalog and internal audit/
+  planning documents. Release-package tests now assert required files and
+  forbidden paths.
+- Removed the unreviewed third-party skill catalog and replaced five
+  previously unverified SVG brand files with original project artwork.
+- Added CodeQL, dependency-review, Gitleaks, and Dependabot configuration.
+- Added a current commit-pinned audit report in
+  [PRODUCTION-CLOSURE-AUDIT-2026-12-02.md](reports/PRODUCTION-CLOSURE-AUDIT-2026-12-02.md).
+  That report describes the baseline commit before the hardening changes;
+  its findings must be re-evaluated against the final release candidate.
 
-See [`FINAL-AUDIT-REPORT.md`](reports/FINAL-AUDIT-REPORT.md) and [`FINAL-PUBLICATION-READINESS-REPORT.md`](reports/FINAL-PUBLICATION-READINESS-REPORT.md) for commands, results, exclusions, and remaining risks.
+## Verification still required
+
+The changes above are committed to a pull request branch, not merged into
+`main`. At the time of this status update, the new workflows have not yet
+completed, so no claim is made that the new CI pipeline passes.
+
+The following release gates remain open until supported by fresh evidence:
+
+1. Green full CI on the final release candidate, including PostgreSQL-backed
+   E2E, backup/restore, Runtime sandbox acceptance, container build, and
+   production dependency audit.
+2. Successful Docker Compose startup from a clean clone, including database
+   initialization, migrations, owner bootstrap, login, password change,
+   health checks, and restart persistence.
+3. Successful live inference against at least one real OpenAI-compatible
+   external endpoint using a user-supplied test key, with a controlled
+   low-cost model and verified usage reporting.
+4. Authenticated browser acceptance for owner setup, user administration,
+   provider creation, model enablement, project request, logout, and session
+   revocation.
+5. Review of CodeQL/Gitleaks/dependency-review findings and closure of all
+   exploitable High/Critical issues.
+6. A verified backup/restore and upgrade/recovery exercise on the supported
+   deployment path.
+7. Repository branch protection/ruleset and release permissions configured.
+   The connected GitHub interface used for this work does not expose the
+   administrative write endpoint needed to change those settings.
+8. SBOM and release provenance generated and attached to a versioned release.
+9. Confirm supported operating system, PostgreSQL, and container runtime
+   versions in the release documentation.
+
+## Product scope and known limits
+
+- The remote provider adapter currently supports OpenAI-compatible chat
+  completions, embeddings, and model discovery. It is not a universal adapter
+  for every proprietary provider API.
+- Image, audio, and streaming operations are not supported by the current
+  remote adapter.
+- Agent definitions and workflow components exist, but end-to-end autonomous
+  agent orchestration is not fully wired into the product request path.
+- The Docker Compose setup is for local evaluation. It binds ports to
+  loopback and does not provision TLS, an internet-facing reverse proxy,
+  managed secrets, high availability, or production backup automation.
+- A stable release cannot be represented as having zero vulnerabilities.
+  Security status must be tied to a commit, tool versions, test coverage, and
+  explicit residual-risk review.
+
+## Evidence policy
+
+Historical test counts and reports below are retained for audit context only.
+They are not evidence that the current hardening branch passes. The GitHub
+Actions run results for the exact candidate commit, together with a fresh
+manual installation and live-provider acceptance record, determine the
+release decision.
 
 ## Historical status records — preserved, not current evidence
 
