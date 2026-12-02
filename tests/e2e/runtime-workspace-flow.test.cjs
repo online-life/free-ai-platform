@@ -99,6 +99,7 @@ test("unprivileged local runtime pairs, executes scoped workspace jobs, cancels,
   worker = spawn("/usr/bin/setpriv", [
     `--reuid=${runtimeUid}`, `--regid=${runtimeGid}`, "--clear-groups", process.execPath, runtimeEntry,
   ], {
+    cwd: runtimeHome,
     env: { PATH: process.env.PATH, HOME: runtimeHome, FREEAI_API_URL: baseUrl, FREEAI_PAIRING_CODE: pairing.body.pairingCode,
       FREEAI_RUNTIME_IDENTITY_FILE: identityPath, FREEAI_WORKSPACE_BINDINGS_FILE: configPath, FREEAI_RUNTIME_HEARTBEAT_MS: "5000" },
     stdio: ["ignore", "pipe", "pipe"],
