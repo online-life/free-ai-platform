@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 FROM node:22-bookworm-slim AS build
 
-ENV COREPACK_HOME=/usr/local/share/.cache/node/corepack
+ENV COREPACK_HOME=/usr/local/share/.cache/node/corepack \
+    DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build?schema=public
 WORKDIR /app
 
 RUN apt-get update \
