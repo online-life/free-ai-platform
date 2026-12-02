@@ -30,6 +30,7 @@ test("unprivileged local runtime pairs, executes scoped workspace jobs, cancels,
   const runtimeHome = path.join(baseDir, "runtime-home");
   const configPath = path.join(runtimeHome, "workspace-bindings.json");
   const identityPath = path.join(runtimeHome, "device.json");
+  const testNodePath = path.join("/usr/local/bin", `freeai-test-node-${process.pid}`);
   let worker;
   let workerOutput = "";
   let workerError = "";
@@ -42,6 +43,7 @@ test("unprivileged local runtime pairs, executes scoped workspace jobs, cancels,
     }
     await new Promise((resolve) => server.close(resolve));
     await disconnectDatabase();
+    await rm(testNodePath, { force: true });
     await rm(baseDir, { recursive: true, force: true });
   });
 
@@ -88,13 +90,17 @@ test("unprivileged local runtime pairs, executes scoped workspace jobs, cancels,
   await chown(workspacePath, runtimeUid, runtimeGid);
   await chown(path.join(workspacePath, "nested"), runtimeUid, runtimeGid);
   await chown(runtimeHome, runtimeUid, runtimeGid);
+  // The runtime allowlist intentionally accepts executables only below /usr.
+  // Stage the exact CI Node binary there instead of depending on toolcache paths.
+  await cp(process.execPath, testNodePath);
+  await chmod(testNodePath, 0o755);
   // /home/runner is not traversable by the runtime UID on hosted runners.
   // Copy the compiled runtime into its private, owner-controlled temporary home.
   const runtimeEntry = path.join(runtimeHome, "runtime-dist", "runtime-entry.js");
   await cp(path.resolve("services/ai-runtime/dist"), path.join(runtimeHome, "runtime-dist"), { recursive: true });
   const workspaceKey = randomBytes(24).toString("base64url");
   expectedSecret = "runtime-integration-secret-must-not-be-logged";
-  await writeFile(configPath, JSON.stringify({ "project-runtime": { path: workspacePath, workspaceKey, permissions: { read: true, write: true, delete: true, execute: true }, commands: { node: "/usr/bin/node" } } }), { mode: 0o600 });
+  await writeFile(configPath, JSON.stringify({ "project-runtime": { path: workspacePath, workspaceKey, permissions: { read: true, write: true, delete: true, execute: true }, commands: { node: testNodePath } } }), { mode: 0o600 });
   await chown(configPath, runtimeUid, runtimeGid);
   await chmod(configPath, 0o600);
   // The actual runtime performs the one-use pairing, under a dedicated unprivileged UID.
