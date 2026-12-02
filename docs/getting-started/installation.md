@@ -23,7 +23,7 @@ Redis is not required or consumed by the current application. `REDIS_URL` is
 reserved in the environment template. The repository has no Dockerfile or
 Compose configuration, so Docker is not a supported installation method.
 
-## Get the source and install dependencies
+## Recommended: Docker Compose\n\nFrom a clean machine with Docker Compose v2 and OpenSSL installed:\n\n```bash\ngit clone https://github.com/online-life/free-ai-platform.git\ncd free-ai-platform\nbash scripts/docker-setup.sh\n```\n\nThe script generates a private `.env`, builds the image, applies database\nmigrations, and starts the API and web console. Complete the one-time owner\nbootstrap in the browser, then change the generated temporary password. See\n[Docker Compose installation](docker-compose.md) for provider configuration,\nhealth checks, upgrades, and troubleshooting.\n\n## Manual source installation
 
 ```bash
 git clone https://github.com/online-life/free-ai-platform.git
