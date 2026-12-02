@@ -23,7 +23,7 @@ test("source release package is reproducible, legally complete, and excludes sec
     const second = await readFile(join(secondDir, archiveName));
     assert.equal(createHash("sha256").update(first).digest("hex"), createHash("sha256").update(second).digest("hex"));
     const entries = execFileSync("tar", ["-tzf", join(firstDir, archiveName)], { encoding: "utf8" }).split("\n");
-    for (const required of ["LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "README.md", ".env.example", "scripts/install-local.sh", "pnpm-lock.yaml", "apps/api/src/main.ts"]) {
+    for (const required of ["LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "README.md", ".env.example", "scripts/install-local.sh", "pnpm-lock.yaml", "apps/api/src/main.ts", "Dockerfile", "compose.yaml", ".env.docker.example", "scripts/docker-setup.sh", "docker/postgres/init/01-app-role.sh", "docs/getting-started/docker-compose.md"]) {
       assert.ok(entries.includes(required), `release archive is missing ${required}`);
     }
     assert.ok(!entries.some((entry) => entry.includes("node_modules/") || entry === ".env" || entry.endsWith("/.env") || entry.includes("skill-registry/") || entry.includes("docs/reports/") || entry.includes("docs/superpowers/") || entry.includes("docs/internal-platform-integration/") || entry.includes("docs/free-ai-audit/") || entry.endsWith("/dist/")));
