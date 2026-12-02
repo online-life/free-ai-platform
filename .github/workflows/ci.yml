@@ -84,6 +84,23 @@ jobs:
           pnpm web:typecheck
           pnpm web:build
           node --check scripts/live-provider-smoke.mjs
+      - name: Use PostgreSQL 16 client tools for PostgreSQL 16 backup/restore acceptance
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          wrapper_dir="$RUNNER_TEMP/postgres16-client"
+          mkdir -p "$wrapper_dir"
+          for tool in pg_dump pg_restore; do
+            cat > "$wrapper_dir/$tool" <<EOF
+          #!/usr/bin/env bash
+          exec docker run --rm --network host \
+            -v /tmp:/tmp \
+            -e PGSERVICEFILE -e PGSERVICE -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE \
+            postgres:16-alpine ${tool} "\$@"
+          EOF
+            chmod 0755 "$wrapper_dir/$tool"
+          done
+          echo "$wrapper_dir" >> "$GITHUB_PATH"
       - name: Run unit, contract, API, auth, Runtime and operations tests
         run: pnpm test
       - name: Run Linux sandbox acceptance tests as root
