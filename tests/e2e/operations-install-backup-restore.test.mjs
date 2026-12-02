@@ -27,7 +27,7 @@ test("clean local install migrations and PostgreSQL backup/restore are exercised
     url.pathname = `/${database}`;
     return url.toString();
   };
-  const urls = { source: process.env.DATABASE_URL, install: targetUrl(installDb), restore: targetUrl(restoreDb), occupied: targetUrl(occupiedDb) };
+  const urls = { source: sourceUrl.toString(), install: targetUrl(installDb), restore: targetUrl(restoreDb), occupied: targetUrl(occupiedDb) };
   const created = new Set();
   t.after(async () => {
     for (const database of created) {
