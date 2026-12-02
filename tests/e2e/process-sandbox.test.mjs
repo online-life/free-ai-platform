@@ -42,6 +42,7 @@ test("bubblewrap process sandbox confines files, network, runtime, and output", 
       "--reuid=65534", "--regid=65534", "--clear-groups", process.execPath,
       workerPath, scenario,
     ], {
+      cwd: base,
       env: { PATH: process.env.PATH, HOME: "/tmp", NODE_EXECUTABLE: process.execPath, WORKSPACE_PATH: workspace,
         OUTSIDE_PATH: outside, PROBE_PORT: String(address.port) },
       stdio: ["ignore", "pipe", "pipe"],
