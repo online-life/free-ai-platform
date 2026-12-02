@@ -25,8 +25,10 @@ tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
   --exclude='.prelaunch-backups' --exclude='.repair-backups' --exclude='release-artifacts' \
   --exclude='coverage' --exclude='.turbo' --exclude='dist' --exclude='build' --exclude='*.log' --exclude='*.dump' \
   --exclude='*.pem' --exclude='*.key' --exclude='*.p12' --exclude='*.pfx' --exclude='*.crt' \
-  --exclude='.env' --exclude='.env.*' --exclude='**/.env' --exclude='**/.env.*' \
-  --exclude='models' --exclude='checkpoints' --exclude='*.safetensors' --exclude='*.gguf' \
+  --exclude='.env' --exclude='*/.env' --exclude='*/.env.*' --exclude='**/.env' --exclude='**/.env.*' \
+  --exclude='models' --exclude='checkpoints' --exclude='*.safetensors' --exclude='*.gguf' \\
+  --exclude='skill-registry' --exclude='docs/reports' --exclude='docs/superpowers' \\
+  --exclude='docs/internal-platform-integration' --exclude='docs/free-ai-audit' --exclude='docs/03-specifications' \\
   -C "$ROOT" -cf "$TEMP_TAR" \
   README.md package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json vitest.config.ts \
   .npmrc .env.example apps packages services infra scripts tests docs
