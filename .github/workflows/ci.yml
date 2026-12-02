@@ -107,10 +107,10 @@ jobs:
           }
           trap cleanup EXIT
           umask 077
-          printf 'POSTGRES_ADMIN_PASSWORD=%s\\n' "$(openssl rand -hex 32)" > .env
-          printf 'APP_DB_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> .env
-          printf 'BOOTSTRAP_TOKEN=%s\\n' "$(openssl rand -hex 32)" >> .env
-          printf 'SECRETS_MASTER_KEY=%s\\n' "$(openssl rand -base64 32 | tr -d '\\n')" >> .env
+          printf 'POSTGRES_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env
+          printf 'APP_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
+          printf 'BOOTSTRAP_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
+          printf 'SECRETS_MASTER_KEY=%s\n' "$(openssl rand -base64 32 | tr -d '\n')" >> .env
           chmod 0600 .env
           docker tag free-ai-platform:ci free-ai-platform:local
           docker compose up --no-build --detach
