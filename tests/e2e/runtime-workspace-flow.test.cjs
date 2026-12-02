@@ -58,12 +58,14 @@ test("unprivileged local runtime pairs, executes scoped workspace jobs, cancels,
     return { status: response.status, body: response.status === 204 ? null : await response.json() };
   }
   async function jobResult(id, status) {
-    return waitFor(async () => {
+    const result = await waitFor(async () => {
       return withTenantTransaction({ tenantId: auth.tenantId, userId: login.body.user.id }, (tx) => tx.runtimeJob.findFirst({
-        where: { tenantId: auth.tenantId, id, status },
+        where: { tenantId: auth.tenantId, id },
         select: { id: true, status: true, result: true, errorCode: true },
       }));
-    }, `runtime job ${id} ${status}`);
+    }, `runtime job ${id} terminal state`);
+    assert.equal(result.status, status, `runtime job expected ${status}, got ${result.status}; errorCode=${result.errorCode}; stdout=${workerOutput.slice(-2000)}; stderr=${workerError.slice(-2000)}`);
+    return result;
   }
 
   const password = "Runtime-Integration-Only-Strong-Password-591!";
