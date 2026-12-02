@@ -11,8 +11,8 @@ The API currently registers two connectors:
   connector.
 
 These are protocol-compatible connectors, not dedicated integrations for
-specific provider brands. Dedicated OpenCode and FreeLLMAPI integrations are
-not present in the current implementation.
+specific provider brands. Provider access is limited to these documented
+protocol-compatible connectors.
 
 ## Configure a provider
 
