@@ -104,10 +104,14 @@ jobs:
       - name: Run unit, contract, API, auth, Runtime and operations tests
         run: pnpm test
       - name: Run Linux sandbox acceptance tests as root
+        shell: bash
         run: |
+          set -Eeuo pipefail
           sudo apt-get update
           sudo apt-get install --yes bubblewrap util-linux
-          sudo --preserve-env=PATH,DATABASE_URL,SECRETS_MASTER_KEY,NODE_ENV,WEB_ORIGIN node --test --test-concurrency=1 tests/e2e/process-sandbox.test.mjs tests/e2e/runtime-workspace-flow.test.cjs
+          test -f tests/e2e/process-sandbox-worker.mjs
+          test -f services/ai-runtime/dist/runtime-entry.js
+          sudo --preserve-env=PATH,DATABASE_URL,SECRETS_MASTER_KEY,NODE_ENV,WEB_ORIGIN bash -c 'cd "$1" && exec node --test --test-concurrency=1 tests/e2e/process-sandbox.test.mjs tests/e2e/runtime-workspace-flow.test.cjs' _ "$GITHUB_WORKSPACE"
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
       - name: Build container image
