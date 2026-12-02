@@ -1,19 +1,19 @@
 # Free AI Platform — Current Status
 
 Last verified: 2026-12-02  
-Candidate commit: `4911190cf926c1ff9ce935ccc878d5b97a75536b`  
+Candidate commit: `6c24a6abd5537d8b54159b45b9a5a03c94bc5654`  
 Release status: **PRE-RELEASE HARDENING — NO STABLE RELEASE TAG**.
 
 ## Verified in GitHub Actions
 
-The hardening branch CI run [#40](https://github.com/online-life/free-ai-platform/actions/runs/46841941858) completed successfully on the candidate commit.
+The hardening branch CI run [#40](https://github.com/online-life/free-ai-platform/actions/runs/46843006323) completed successfully on the candidate commit.
 
 | Check | Result | Evidence |
 |---|---|---|
 | Gitleaks secret scan | PASS | CI security job |
-| CodeQL JavaScript/TypeScript | PASS | [CodeQL run](https://github.com/online-life/free-ai-platform/actions/runs/46841941856) |
-| Production dependency audit | PASS | [Dependency Audit run](https://github.com/online-life/free-ai-platform/actions/runs/46841941681) |
-| Prisma validation, generation, migrations | PASS | CI #40 |
+| CodeQL JavaScript/TypeScript | PASS | [CodeQL run](https://github.com/online-life/free-ai-platform/actions/runs/46843006300) |
+| Production dependency audit | PASS | [Dependency Audit run](https://github.com/online-life/free-ai-platform/actions/runs/46843006301) |
+| Prisma validation, generation, migrations | PASS | CI #55 |
 | API, web and Runtime builds | PASS | CI #40 |
 | Vitest | 124 passed / 18 files | CI #40 |
 | Node security, unit and web-startup tests | 10 passed | CI #40 |
@@ -38,6 +38,7 @@ The ordinary unprivileged E2E invocation intentionally skips the two tests that 
 - Hardened the Linux Runtime and Bubblewrap process sandbox; verified workspace confinement, process limits, pairing, job execution, cancellation and revocation.
 - Added an authenticated live-provider smoke-test script. It has not been run against a real external provider because no operator credentials and test tenant/project were supplied.
 - Rewrote installation, provider, backup/restore and operational documentation to distinguish tested behavior from unverified production behavior.
+- Removed superseded integration plans, historical test reports and obsolete engine fixtures so maintained documentation and source describe the current generic provider and Runtime architecture.
 - Removed unreviewed third-party skill material and replaced assets whose provenance could not be verified.
 
 ## Current product scope
