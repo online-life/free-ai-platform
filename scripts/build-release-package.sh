@@ -36,7 +36,7 @@ tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
   README.md LICENSE NOTICE SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md \
   Dockerfile compose.yaml .dockerignore .env.docker.example \
   package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json vitest.config.ts \
-  .npmrc .env.example apps packages services infra scripts tests docs docker docker
+  .npmrc .env.example apps packages services scripts tests docs docker
 gzip -n -9 -c "$TEMP_TAR" > "$TEMP_GZ"
 mv -- "$TEMP_GZ" "$ARCHIVE"
 (cd "$OUTPUT_DIR" && sha256sum "$(basename "$ARCHIVE")") > "$TEMP_SUM"
