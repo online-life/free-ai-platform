@@ -127,6 +127,7 @@ export class ProviderManagementService {
   async create(actor: ProviderManagerActor, raw: unknown) {
     await this.authorize(actor, "provider.manage");
     const input = ProviderDefinitionSchema.parse(raw);
+    assertProviderQuotaMetadata(input.metadata);
     const globalPolicy = await withTenantTransaction(actor, (tx) => tx.globalModelPolicy.findUnique({ where: { id: 1 } }));
     if (!globalPolicy?.customProvidersEnabled) throw new Error("CUSTOM_PROVIDERS_DISABLED");
     if (isLocalProviderEndpoint(input.baseUrl) && !globalPolicy.localModelsEnabled) {
@@ -242,10 +243,11 @@ export class ProviderManagementService {
   async update(actor: ProviderManagerActor, providerId: string, raw: unknown) {
     await this.authorize(actor, "provider.manage");
     const input = ProviderUpdateSchema.parse(raw);
+    if (input.metadata !== undefined) assertProviderQuotaMetadata(input.metadata);
     return withTenantTransaction(actor, async (tx) => {
       const existing = await tx.providerConnection.findFirst({
         where: { id: providerId, tenantId: actor.tenantId, projectId: actor.projectId || null },
-        select: { id: true, providerType: true, baseUrl: true },
+        select: { id: true, providerType: true, baseUrl: true, metadata: true },
       });
       if (!existing) throw new Error("PROVIDER_NOT_FOUND");
       const nextProviderType = input.providerType ?? existing.providerType;
@@ -270,7 +272,7 @@ export class ProviderManagementService {
           ...(input.billingMode !== undefined ? { billingMode: input.billingMode } : {}),
           ...(input.freeTierStatus !== undefined ? { freeTierStatus: input.freeTierStatus } : {}),
           ...(input.customHeaders !== undefined ? { customHeaders: toPrismaJson(input.customHeaders) } : {}),
-          ...(input.metadata !== undefined ? { metadata: toPrismaJson(input.metadata) } : {}),
+          ...(input.metadata !== undefined ? { metadata: toPrismaJson({ ...(isUnknownRecord(existing.metadata) ? existing.metadata : {}), ...input.metadata }) } : {}),
           ...(input.pricingMetadata !== undefined ? { pricingMetadata: toPrismaJson(input.pricingMetadata) } : {}),
           ...(input.privacyMetadata !== undefined ? { privacyMetadata: toPrismaJson(input.privacyMetadata) } : {}),
           enabled: false,
@@ -374,7 +376,7 @@ export class ProviderManagementService {
       select: { id: true, key: true, providerType: true },
     }));
     if (!provider) throw new Error("PROVIDER_NOT_FOUND");
-    if (input.ecosystem?.billingClass === "SELF_HOSTED" && !provider.providerType.startsWith("LOCAL_")) {
+    if ((input.billingMode === "SELF_HOSTED" || input.ecosystem?.billingClass === "SELF_HOSTED") && !provider.providerType.startsWith("LOCAL_")) {
       throw new Error("SELF_HOSTED_OFFER_REQUIRES_LOCAL_PROVIDER");
     }
     if (isLocalAggregatorProviderKey(provider.key) &&
@@ -385,7 +387,7 @@ export class ProviderManagementService {
     return withTenantTransaction(actor, async (tx) => {
       const existingModel = await tx.providerModel.findUnique({
         where: { providerId_modelId: { providerId, modelId: input.modelId } },
-        select: { metadata: true },
+        select: { metadata: true, rateLimits: true },
       });
       const modelMetadata = mergeProviderModelMetadata(existingModel?.metadata, input.metadata, input.ecosystem);
       const model = await tx.providerModel.upsert({
@@ -412,6 +414,7 @@ export class ProviderManagementService {
           : {}),
         privacyApproved: input.privacyApproved,
         ...(input.officialDocumentationUrl ? { officialDocumentationUrl: input.officialDocumentationUrl } : {}),
+        rateLimits: toPrismaJson(input.ecosystem?.limits ?? {}),
         metadata: toPrismaJson(modelMetadata),
         enabled: false,
       },
@@ -431,6 +434,7 @@ export class ProviderManagementService {
         outputPricePerMillion: input.outputPricePerMillion ?? null,
         privacyApproved: input.privacyApproved,
         officialDocumentationUrl: input.officialDocumentationUrl ?? null,
+        rateLimits: toPrismaJson(input.ecosystem?.limits ?? (isUnknownRecord(existingModel?.rateLimits) ? existingModel.rateLimits : {})),
         metadata: toPrismaJson(modelMetadata),
         enabled: false,
       },
@@ -459,9 +463,8 @@ export class ProviderManagementService {
       if (!latestHealth?.available || Date.now() - latestHealth.checkedAt.getTime() > 5 * 60_000) {
         throw new Error("PROVIDER_HEALTH_CHECK_REQUIRED");
       }
-      // A provider may host independent free, limited and paid offers.
-      // Connection activation is not billing approval: each model remains
-      // UNKNOWN by default and must pass the model-level free-only policy.
+      // Mixed-tier gateways can be enabled as connections. Each model is
+      // independently checked before it enters the free execution pool.
     }
     return withTenantTransaction(actor, async (tx) => {
       const updated = await tx.providerConnection.update({
@@ -472,6 +475,80 @@ export class ProviderManagementService {
       await recordAudit(tx, actor, enabled ? "PROVIDER_ENABLED" : "PROVIDER_DISABLED", providerId);
       return updated;
     });
+  }
+
+  async getQuotaLedger(actor: ProviderManagerActor, providerId: string) {
+    await this.authorize(actor, "provider.manage");
+    const provider = await withTenantTransaction(actor, (tx) => tx.providerConnection.findFirst({
+      where: { id: providerId, tenantId: actor.tenantId, projectId: actor.projectId || null },
+      select: { id: true, key: true },
+    }));
+    if (!provider) throw new Error("PROVIDER_NOT_FOUND");
+    const [rows, reservations] = await withTenantTransaction(actor, async (tx) => Promise.all([
+      tx.providerQuotaWindow.findMany({
+        where: { tenantId: actor.tenantId, providerId },
+        orderBy: [{ windowEnd: "desc" }, { updatedAt: "desc" }],
+        take: 300,
+        select: {
+          id: true, projectId: true, providerModelId: true, credentialScopeHash: true,
+          scopeKey: true, windowKind: true, windowStart: true, windowEnd: true,
+          source: true, requestLimit: true, tokenLimit: true,
+          requestsReserved: true, tokensReserved: true, requestsConsumed: true, tokensConsumed: true,
+          observedAt: true, updatedAt: true,
+        },
+      }),
+      tx.providerQuotaReservation.findMany({
+        where: { tenantId: actor.tenantId, providerId },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: {
+          id: true, projectId: true, providerModelId: true, credentialScopeHash: true,
+          requestingUserId: true, agentId: true, requestId: true, status: true,
+          reservedInputTokens: true, reservedOutputTokens: true, actualInputTokens: true,
+          actualOutputTokens: true, usageMeasurement: true, createdAt: true, settledAt: true,
+        },
+      }),
+    ]));
+    return {
+      providerId: provider.id,
+      providerKey: provider.key,
+      reservations: reservations.map((row) => ({
+        id: row.id,
+        projectId: row.projectId,
+        providerModelId: row.providerModelId,
+        credentialFingerprint: row.credentialScopeHash.slice(0, 12),
+        requestingUserId: row.requestingUserId,
+        agentId: row.agentId,
+        requestId: row.requestId,
+        status: row.status,
+        reservedTokens: row.reservedInputTokens + row.reservedOutputTokens,
+        actualTokens: (row.actualInputTokens ?? 0) + (row.actualOutputTokens ?? 0),
+        usageMeasurement: row.usageMeasurement,
+        createdAt: row.createdAt,
+        settledAt: row.settledAt,
+      })),
+      items: rows.map((row) => ({
+        id: row.id,
+        projectId: row.projectId,
+        providerModelId: row.providerModelId,
+        credentialFingerprint: row.credentialScopeHash.slice(0, 12),
+        scopeKey: row.scopeKey,
+        windowKind: row.windowKind,
+        windowStart: row.windowStart,
+        windowEnd: row.windowEnd,
+        source: row.source,
+        requestLimit: row.requestLimit,
+        tokenLimit: row.tokenLimit === null ? null : Number(row.tokenLimit),
+        requestsReserved: row.requestsReserved,
+        tokensReserved: Number(row.tokensReserved),
+        requestsConsumed: row.requestsConsumed,
+        tokensConsumed: Number(row.tokensConsumed),
+        remainingRequests: row.requestLimit === null ? null : row.requestLimit - row.requestsConsumed - row.requestsReserved,
+        remainingTokens: row.tokenLimit === null ? null : Number(row.tokenLimit - row.tokensConsumed - row.tokensReserved),
+        observedAt: row.observedAt,
+        updatedAt: row.updatedAt,
+      })),
+    };
   }
 
   async getFreeLLMAPIUsage(actor: ProviderManagerActor, providerId: string) {
@@ -616,11 +693,10 @@ export class ProviderManagementService {
       if (!latestHealth?.available || Date.now() - latestHealth.checkedAt.getTime() > 5 * 60_000) {
         throw new Error("PROVIDER_HEALTH_CHECK_REQUIRED");
       }
-      const freeVerified = (model.billingMode === "SELF_HOSTED" && !isLocalAggregatorProviderKey(model.provider.key)) ||
-        (model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE");
-      if (model.billingMode === "FREE_LIMITED" || model.freeTierStatus === "VERIFIED_LIMITED") {
-        throw new Error("MODEL_QUOTA_ENFORCEMENT_UNAVAILABLE");
-      }
+      const freeVerified = (model.billingMode === "SELF_HOSTED" && model.provider.providerType.startsWith("LOCAL_") && !isLocalAggregatorProviderKey(model.provider.key)) ||
+        (model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE") ||
+        (model.billingMode === "FREE_LIMITED" && model.freeTierStatus === "VERIFIED_LIMITED" &&
+          hasConfiguredQuotaLimits(model.rateLimits));
       if (!freeVerified) throw new Error("MODEL_BLOCKED_BY_FREE_ONLY_POLICY");
       const availableCapabilities = new Set([
         "TEXT_GENERATION", "REASONING", "CODE_GENERATION", "EMBEDDINGS", "STRUCTURED_OUTPUT",
@@ -727,5 +803,37 @@ async function recordAudit(
       metadata: toPrismaJson({ ...metadata, projectId: actor.projectId || null }),
     },
     select: { id: true },
+  });
+}
+
+function assertProviderQuotaMetadata(metadata: unknown): void {
+  if (!isUnknownRecord(metadata) || metadata.rateLimits === undefined) return;
+  if (!isUnknownRecord(metadata.rateLimits)) throw new Error("PROVIDER_QUOTA_LIMITS_INVALID");
+  const allowed = new Set(["requestsPerMinute", "tokensPerMinute", "requestsPerDay", "tokensPerDay", "requestsPerMonth", "tokensPerMonth", "inputTokensPerMinute", "outputTokensPerMinute", "perUser", "perAgent"]);
+  for (const [key, value] of Object.entries(metadata.rateLimits)) {
+    if (!allowed.has(key)) throw new Error("PROVIDER_QUOTA_LIMITS_INVALID");
+    if (key === "perUser" || key === "perAgent") {
+      if (!isUnknownRecord(value) || Object.keys(value).length === 0) throw new Error("PROVIDER_QUOTA_LIMITS_INVALID");
+      for (const [limitKey, limitValue] of Object.entries(value)) {
+        if (!["requestsPerMinute", "tokensPerMinute", "requestsPerDay", "tokensPerDay", "requestsPerMonth", "tokensPerMonth"].includes(limitKey) || typeof limitValue !== "number" || !Number.isSafeInteger(limitValue) || limitValue <= 0) throw new Error("PROVIDER_QUOTA_LIMITS_INVALID");
+      }
+      continue;
+    }
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) throw new Error("PROVIDER_QUOTA_LIMITS_INVALID");
+  }
+}
+
+function isUnknownRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasConfiguredQuotaLimits(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const keys = ["requestsPerMinute", "tokensPerMinute", "requestsPerDay", "tokensPerDay", "requestsPerMonth", "tokensPerMonth", "inputTokensPerMinute", "outputTokensPerMinute"];
+  if (keys.some((key) => typeof record[key] === "number" && Number.isSafeInteger(record[key]) && (record[key] as number) > 0)) return true;
+  return ["perUser", "perAgent"].some((scopeKey) => {
+    const scoped = record[scopeKey];
+    return isUnknownRecord(scoped) && Object.values(scoped).some((limit) => typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0);
   });
 }

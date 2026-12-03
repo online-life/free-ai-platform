@@ -26,9 +26,13 @@ export const QuotaLimitsSchema = z.object({
   tokensPerMinute: z.number().int().positive().optional(),
   requestsPerDay: z.number().int().positive().optional(),
   tokensPerDay: z.number().int().positive().optional(),
+  requestsPerMonth: z.number().int().positive().optional(),
+  tokensPerMonth: z.number().int().positive().optional(),
   concurrentRequests: z.number().int().positive().optional(),
   inputTokensPerMinute: z.number().int().positive().optional(),
   outputTokensPerMinute: z.number().int().positive().optional(),
+  perUser: z.object({ requestsPerMinute: z.number().int().positive().optional(), tokensPerMinute: z.number().int().positive().optional(), requestsPerDay: z.number().int().positive().optional(), tokensPerDay: z.number().int().positive().optional(), requestsPerMonth: z.number().int().positive().optional(), tokensPerMonth: z.number().int().positive().optional() }).strict().optional(),
+  perAgent: z.object({ requestsPerMinute: z.number().int().positive().optional(), tokensPerMinute: z.number().int().positive().optional(), requestsPerDay: z.number().int().positive().optional(), tokensPerDay: z.number().int().positive().optional(), requestsPerMonth: z.number().int().positive().optional(), tokensPerMonth: z.number().int().positive().optional() }).strict().optional(),
 }).strict();
 
 export const QuotaWindowSchema = z.object({

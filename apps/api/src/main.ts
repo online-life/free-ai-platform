@@ -32,6 +32,7 @@ const projects = new ProjectService();
 const tasks = new TasksService();
 const providerRuntime = createProviderRuntime();
 const providers = providerRuntime.management;
+const secretVault = providerRuntime.credentials;
 const modelRepository = new PrismaModelRepository();
 const modelSelection = providerRuntime.modelSelection;
 const providerRouter = providerRuntime.router;
@@ -74,6 +75,7 @@ const openApi = {
     "/health": { get: { summary: "Database and API health", responses: { "200": { description: "Healthy" }, "503": { description: "Database unavailable" } } } },
     "/api/v1/auth/bootstrap/status": { get: { summary: "Check first-run owner setup availability", responses: { "200": { description: "Bootstrap availability only" } } } },
     "/api/v1/public/site": { get: { summary: "Read the deployment owner's explicitly public website content", responses: { "200": { description: "Public-only platform content; provider credentials are never returned" } } } },
+    "/api/v1/admin/security/rotate-secrets": { post: { security: [{ bearerAuth: [] }], summary: "Re-encrypt tenant secrets using the active master-key version", responses: { "200": { description: "Rotation counts only; no secret values returned" }, "403": { description: "Secret rotation permission required" } } } },
     "/api/v1/admin/public-site": { get: { security: [{ bearerAuth: [] }], summary: "Read public website settings", responses: { "200": { description: "Owner-controlled public content" }, "401": { description: "Authentication required" }, "403": { description: "Platform management permission required" } } }, put: { security: [{ bearerAuth: [] }], summary: "Update public website content and contact links", responses: { "200": { description: "Saved public content" }, "401": { description: "Authentication required" }, "403": { description: "Platform management permission required" } } } },
     "/api/v1/auth/bootstrap": { post: { summary: "Create the first platform owner with a one-time bootstrap token", responses: { "201": { description: "First tenant and owner created" } } } },
     "/api/v1/auth/login": { post: { summary: "Create a tenant-scoped session", responses: { "200": { description: "Session token" }, "401": { description: "Invalid credentials" } } } },
@@ -84,13 +86,19 @@ const openApi = {
       post: { security: [{ bearerAuth: [] }], summary: "Create a project", responses: { "201": { description: "Project created" } } },
     },
     "/api/v1/projects/{projectId}": { get: { security: [{ bearerAuth: [] }], summary: "Read a project", parameters: [{ name: "projectId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Project" } } } },
+    "/api/v1/projects/{projectId}/status": { patch: { security: [{ bearerAuth: [] }], summary: "Apply an audited project lifecycle transition", responses: { "200": { description: "Project status updated" }, "409": { description: "Invalid lifecycle transition or concurrent change" } } } },
     "/api/v1/projects/{projectId}/tasks": {
       get: { security: [{ bearerAuth: [] }], summary: "List project tasks", responses: { "200": { description: "Task list" } } },
       post: { security: [{ bearerAuth: [] }], summary: "Create a project task", responses: { "201": { description: "Task created" } } },
     },
+    "/api/v1/projects/{projectId}/conversations": { get: { security: [{ bearerAuth: [] }], summary: "List project conversations", responses: { "200": { description: "Owner-scoped conversation list" } } }, post: { security: [{ bearerAuth: [] }], summary: "Create a persistent conversation", responses: { "201": { description: "Conversation created" } } } },
+    "/api/v1/projects/{projectId}/conversations/{conversationId}/messages": { get: { security: [{ bearerAuth: [] }], summary: "Read persistent conversation messages", responses: { "200": { description: "Conversation history" } } }, post: { security: [{ bearerAuth: [] }], summary: "Send a message through free-only model routing and persist the response", responses: { "200": { description: "Persisted user and assistant messages" } } } },
+    "/api/v1/projects/{projectId}/conversations/{conversationId}": { patch: { security: [{ bearerAuth: [] }], summary: "Rename or archive a conversation", responses: { "200": { description: "Updated conversation" } } } },
     "/api/v1/providers": { get: { security: [{ bearerAuth: [] }], summary: "List provider configurations", responses: { "200": { description: "Provider list; credentials are never returned" } } }, post: { security: [{ bearerAuth: [] }], summary: "Create a disabled provider configuration", responses: { "201": { description: "Provider configuration" } } } },
     "/api/v1/providers/{providerId}/models": { get: { security: [{ bearerAuth: [] }], summary: "List configured provider models", responses: { "200": { description: "Model list" } } }, post: { security: [{ bearerAuth: [] }], summary: "Configure a disabled model", responses: { "201": { description: "Model metadata saved" } } } },
     "/api/v1/providers/{providerId}/usage": { get: { security: [{ bearerAuth: [] }], summary: "Read the authenticated FreeLLMAPI usage ledger", responses: { "200": { description: "Monthly usage and per-key caps" } } } },
+    "/api/v1/providers/{providerId}/quota-ledger": { get: { security: [{ bearerAuth: [] }], summary: "Read local quota reservations and usage by model, credential, user and agent scope", responses: { "200": { description: "Quota ledger without raw credentials" } } } },
+    "/api/v1/security/rotate-secrets": { post: { security: [{ bearerAuth: [] }], summary: "Re-encrypt tenant secrets using the active master-key version", responses: { "200": { description: "Secret rotation counts" }, "403": { description: "Secret rotation permission required" } } } },
     "/api/v1/models": { get: { security: [{ bearerAuth: [] }], summary: "List currently available models", responses: { "200": { description: "Available models" } } } },
     "/api/v1/model-policies": { get: { security: [{ bearerAuth: [] }], summary: "Get global model visibility policy", responses: { "200": { description: "Model visibility settings" } } }, put: { security: [{ bearerAuth: [] }], summary: "Update global model visibility policy", responses: { "200": { description: "Updated model visibility settings" } } } },
     "/api/v1/platform/model-policies": { get: { security: [{ bearerAuth: [] }], summary: "Read platform-wide model policy (platform owner)", responses: { "200": { description: "Platform model policy" } } }, put: { security: [{ bearerAuth: [] }], summary: "Update platform-wide model policy (platform owner)", responses: { "200": { description: "Updated platform model policy" } } } },
@@ -132,7 +140,7 @@ function errorResponse(error: unknown, requestId: string): { status: number; bod
   const code = message.split(":", 1)[0] || "INTERNAL_ERROR";
   const known: Record<string, number> = {
     UNAUTHENTICATED: 401, FORBIDDEN: 403, PROJECT_ACCESS_DENIED: 403,
-    PROJECT_NOT_FOUND: 404, TASK_NOT_FOUND: 404, PROVIDER_NOT_FOUND: 404,
+    PROJECT_NOT_FOUND: 404, PROJECT_STATUS_TRANSITION_INVALID: 409, PROJECT_STATUS_CONFLICT: 409, TASK_NOT_FOUND: 404, PROVIDER_NOT_FOUND: 404,
     AGENT_NOT_FOUND: 404, AGENT_VERSION_NOT_FOUND: 404, AGENT_NOT_AVAILABLE: 404,
     PROJECT_KEY_ALREADY_EXISTS: 409, AGENT_KEY_ALREADY_EXISTS: 409,
     INVALID_CREDENTIALS: 401, "Invalid credentials": 401, CSRF_ORIGIN_REJECTED: 403, CSRF_VALIDATION_FAILED: 403,
@@ -150,7 +158,7 @@ function errorResponse(error: unknown, requestId: string): { status: number; bod
     PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY: 409,
     PROVIDER_QUOTA_ENFORCEMENT_UNAVAILABLE: 409,
     PROVIDER_NOT_ACTIVE: 409, PROVIDER_OPERATION_UNSUPPORTED: 409, PROVIDER_SCOPE_REQUIRED: 400,
-    MODEL_BLOCKED_BY_FREE_ONLY_POLICY: 409,
+    MODEL_BLOCKED_BY_FREE_ONLY_POLICY: 409, SELF_HOSTED_OFFER_REQUIRES_LOCAL_PROVIDER: 409,
     MODEL_QUOTA_ENFORCEMENT_UNAVAILABLE: 409,
     MODEL_NOT_AVAILABLE: 409, MODEL_PRIVACY_NOT_APPROVED: 409, MODEL_CAPABILITY_MISMATCH: 409,
     MODEL_OUTPUT_LIMIT_EXCEEDED: 400, MODEL_OPERATION_UNSUPPORTED: 400,
@@ -161,6 +169,11 @@ function errorResponse(error: unknown, requestId: string): { status: number; bod
     MODEL_NOT_FOUND_IN_SCOPE: 404,
     MODEL_VERIFICATION_REQUIRED: 409,
     MODEL_CAPABILITY_UNSUPPORTED_BY_ADAPTER: 409,
+    CONVERSATION_NOT_FOUND: 404, CONVERSATION_ARCHIVED: 409,
+    PROVIDER_QUOTA_LIMITS_UNAVAILABLE: 409, PROVIDER_QUOTA_LEDGER_UNAVAILABLE: 503,
+    PROVIDER_QUOTA_EXHAUSTED: 429, QUOTA_USER_SCOPE_REQUIRED: 400, QUOTA_AGENT_SCOPE_REQUIRED: 400,
+    QUOTA_REQUEST_ALREADY_IN_PROGRESS: 409, QUOTA_REQUEST_ALREADY_PROCESSED: 409,
+    QUOTA_RESERVATION_NOT_FOUND: 404, QUOTA_RESERVATION_NOT_ACTIVE: 409, QUOTA_SETTLEMENT_FAILED: 503,
     WORKFLOW_NOT_FOUND: 404,
     WORKFLOW_RUN_NOT_FOUND: 404,
     WORKFLOW_NOT_AVAILABLE: 409,
@@ -744,6 +757,12 @@ async function route(request: IncomingMessage, response: ServerResponse, request
     send(response, 200, project, requestId);
     return;
   }
+  const projectStatusMatch = path.match(/^\/api\/v1\/projects\/([a-zA-Z0-9_-]+)\/status$/);
+  if (projectStatusMatch && method === "PATCH") {
+    const input = z.object({ status: z.enum(["DRAFT", "ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED", "CANCELLED"]) }).strict().parse(await readJson(request));
+    send(response, 200, await projects.changeStatus(actor, projectStatusMatch[1]!, input.status), requestId);
+    return;
+  }
   const taskMatch = path.match(/^\/api\/v1\/projects\/([a-zA-Z0-9_-]+)\/tasks$/);
   if (taskMatch && method === "GET") {
     send(response, 200, { items: await tasks.list(actor, taskMatch[1]!) }, requestId);
@@ -760,6 +779,25 @@ async function route(request: IncomingMessage, response: ServerResponse, request
   }
   if (path === "/api/v1/providers" && method === "POST") {
     send(response, 201, await providers.create(actor, await readJson(request)), requestId);
+    return;
+  }
+  if (path === "/api/v1/security/rotate-secrets" && method === "POST") {
+    if (!(await authorization.hasPermission(actor.tenantId, actor.userId, "secret.rotate")) && !(await authorization.hasPermission(actor.tenantId, actor.userId, "platform.manage"))) throw new Error("FORBIDDEN");
+    const result = await providerRuntime.credentials.rotateTenantSecrets({ tenantId: actor.tenantId, userId: actor.userId });
+    await audit.record({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      action: "TENANT_SECRETS_REENCRYPTED",
+      resourceType: "TenantSecrets",
+      resourceId: actor.tenantId,
+      metadata: result,
+    });
+    send(response, 200, result, requestId);
+    return;
+  }
+  const providerQuotaLedgerMatch = path.match(/^\/api\/v1\/providers\/([a-zA-Z0-9_-]+)\/quota-ledger$/);
+  if (providerQuotaLedgerMatch && method === "GET") {
+    send(response, 200, await providers.getQuotaLedger(actor, providerQuotaLedgerMatch[1]!), requestId);
     return;
   }
   const providerUsageMatch = path.match(/^\/api\/v1\/providers\/([a-zA-Z0-9_-]+)\/usage$/);
@@ -828,6 +866,186 @@ async function route(request: IncomingMessage, response: ServerResponse, request
     send(response, 200, { providerKey: selected.model.providerKey, modelKey: selected.model.key, score: selected.score, reasons: selected.reasons }, requestId);
     return;
   }
+  if (path === "/api/v1/admin/security/rotate-secrets" && method === "POST") {
+    if (!(await authorization.hasPermission(actor.tenantId, actor.userId, "secret.rotate")) && !(await authorization.hasPermission(actor.tenantId, actor.userId, "platform.manage"))) throw new Error("FORBIDDEN");
+    const result = await secretVault.rotateTenantSecrets({ tenantId: actor.tenantId, userId: actor.userId });
+    await audit.record({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      action: "SECURITY_SECRETS_REENCRYPTED",
+      resourceType: "tenant",
+      resourceId: actor.tenantId,
+      metadata: result,
+    });
+    send(response, 200, result, requestId);
+    return;
+  }
+
+  const conversationCollectionMatch = path.match(/^\/api\/v1\/projects\/([a-zA-Z0-9_-]+)\/conversations$/);
+  if (conversationCollectionMatch && (method === "GET" || method === "POST")) {
+    const projectId = conversationCollectionMatch[1]!;
+    await requireWorkflowProjectAccess(actor, projectId, method === "POST");
+    if (method === "GET") {
+      const items = await withTenantTransaction({ tenantId: actor.tenantId, projectId, userId: actor.userId }, (tx) =>
+        tx.conversation.findMany({
+          where: { tenantId: actor.tenantId, projectId, ownerUserId: actor.userId, status: url.searchParams.get("includeArchived") === "true" ? { in: ["ACTIVE", "ARCHIVED"] } : "ACTIVE", ...(url.searchParams.get("q")?.trim() ? { title: { contains: url.searchParams.get("q")!.trim().slice(0, 100), mode: "insensitive" as const } } : {}) },
+          orderBy: [{ lastMessageAt: "desc" }, { updatedAt: "desc" }],
+          take: 100,
+          select: { id: true, title: true, status: true, lastMessageAt: true, createdAt: true, updatedAt: true },
+        }),
+      );
+      send(response, 200, { items }, requestId);
+      return;
+    }
+    await authorization.assertPermission(actor.tenantId, actor.userId, "execution.submit");
+    const input = z.object({ title: z.string().trim().min(1).max(180).optional() }).strict().parse(await readJson(request));
+    const conversation = await withTenantTransaction({ tenantId: actor.tenantId, projectId, userId: actor.userId }, (tx) =>
+      tx.conversation.create({
+        data: { tenantId: actor.tenantId, projectId, ownerUserId: actor.userId, ...(input.title ? { title: input.title } : {}) },
+        select: { id: true, title: true, status: true, lastMessageAt: true, createdAt: true, updatedAt: true },
+      }),
+    );
+    send(response, 201, conversation, requestId);
+    return;
+  }
+
+  const conversationItemMatch = path.match(/^\/api\/v1\/projects\/([a-zA-Z0-9_-]+)\/conversations\/([a-zA-Z0-9_-]+)$/);
+  if (conversationItemMatch && method === "PATCH") {
+    const projectId = conversationItemMatch[1]!;
+    const conversationId = conversationItemMatch[2]!;
+    await requireWorkflowProjectAccess(actor, projectId, true);
+    const input = z.object({ title: z.string().trim().min(1).max(180).optional(), status: z.enum(["ACTIVE", "ARCHIVED"]).optional() }).strict().refine((value) => value.title !== undefined || value.status !== undefined).parse(await readJson(request));
+    const updated = await withTenantTransaction({ tenantId: actor.tenantId, projectId, userId: actor.userId }, (tx) =>
+      tx.conversation.updateMany({
+        where: { id: conversationId, tenantId: actor.tenantId, projectId, ownerUserId: actor.userId },
+        data: { ...(input.title !== undefined ? { title: input.title } : {}), ...(input.status !== undefined ? { status: input.status, archivedAt: input.status === "ARCHIVED" ? new Date() : null } : {}) },
+      }),
+    );
+    if (updated.count !== 1) throw new Error("CONVERSATION_NOT_FOUND");
+    const conversation = await withTenantTransaction({ tenantId: actor.tenantId, projectId, userId: actor.userId }, (tx) => tx.conversation.findFirst({
+      where: { id: conversationId, tenantId: actor.tenantId, projectId, ownerUserId: actor.userId },
+      select: { id: true, title: true, status: true, lastMessageAt: true, archivedAt: true, createdAt: true, updatedAt: true },
+    }));
+    send(response, 200, conversation, requestId);
+    return;
+  }
+
+  const conversationMessagesMatch = path.match(/^\/api\/v1\/projects\/([a-zA-Z0-9_-]+)\/conversations\/([a-zA-Z0-9_-]+)\/messages$/);
+  if (conversationMessagesMatch && (method === "GET" || method === "POST")) {
+    const projectId = conversationMessagesMatch[1]!;
+    const conversationId = conversationMessagesMatch[2]!;
+    await requireWorkflowProjectAccess(actor, projectId, method === "POST");
+    const scope = { tenantId: actor.tenantId, projectId, userId: actor.userId };
+    if (method === "GET") {
+      const conversation = await withTenantTransaction(scope, (tx) => tx.conversation.findFirst({
+        where: { id: conversationId, tenantId: actor.tenantId, projectId, ownerUserId: actor.userId },
+        select: { id: true },
+      }));
+      if (!conversation) throw new Error("CONVERSATION_NOT_FOUND");
+      await withTenantTransaction(scope, (tx) => tx.conversationMessage.updateMany({
+        where: { tenantId: actor.tenantId, projectId, conversationId, status: "PROCESSING", createdAt: { lt: new Date(Date.now() - 10 * 60_000) } },
+        data: { status: "FAILED", errorCode: "MODEL_EXECUTION_INTERRUPTED" },
+      }));
+      const items = await withTenantTransaction(scope, (tx) => tx.conversationMessage.findMany({
+        where: { tenantId: actor.tenantId, projectId, conversationId },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: 500,
+      }));
+      send(response, 200, { items }, requestId);
+      return;
+    }
+
+    await authorization.assertPermission(actor.tenantId, actor.userId, "execution.submit");
+    const input = z.object({
+      content: z.string().trim().min(1).max(20000),
+      selection: z.record(z.string(), z.unknown()).default({}),
+      parameters: z.record(z.string(), z.unknown()).default({ max_tokens: 2048 }),
+      maxFallbacks: z.number().int().min(0).max(2).default(2),
+    }).strict().parse(await readJson(request));
+    const requestKey = randomUUID();
+    const context = await withTenantTransaction(scope, async (tx) => {
+      const conversation = await tx.conversation.findFirst({
+        where: { id: conversationId, tenantId: actor.tenantId, projectId, ownerUserId: actor.userId, status: "ACTIVE" },
+        select: { id: true, title: true },
+      });
+      if (!conversation) throw new Error("CONVERSATION_NOT_FOUND");
+      const prior = await tx.conversationMessage.findMany({
+        where: { tenantId: actor.tenantId, projectId, conversationId, status: "COMPLETED" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 40,
+        select: { role: true, content: true },
+      });
+      const userMessage = await tx.conversationMessage.create({
+        data: { tenantId: actor.tenantId, projectId, conversationId, role: "user", content: input.content, requestId: requestKey, status: "COMPLETED" },
+      });
+      const pendingAssistantMessage = await tx.conversationMessage.create({
+        data: { tenantId: actor.tenantId, projectId, conversationId, role: "assistant", content: "", requestId: requestKey, status: "PROCESSING" },
+      });
+      const now = new Date();
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: {
+          lastMessageAt: now,
+          ...(conversation.title === "New conversation" ? { title: input.content.slice(0, 72) } : {}),
+        },
+      });
+      return { history: [...prior.reverse(), { role: "user", content: input.content }], userMessage, pendingAssistantMessage };
+    });
+
+    try {
+      const routed = await providerRouter.execute({
+        selection: {
+          ...input.selection,
+          capabilities: ["TEXT_GENERATION"],
+          requireFree: true,
+          requirePrivacyApproved: true,
+        },
+        operation: "CHAT",
+        messages: context.history.map((message) => ({
+          role: message.role === "assistant" ? "assistant" as const : "user" as const,
+          content: message.content,
+        })),
+        parameters: input.parameters,
+        requestId: requestKey,
+        maxFallbacks: input.maxFallbacks,
+      }, scope);
+      const content = typeof routed.result.output === "string"
+        ? routed.result.output
+        : JSON.stringify(routed.result.output ?? "");
+      const assistantMessage = await withTenantTransaction(scope, async (tx) => {
+        const message = await tx.conversationMessage.update({
+          where: { id: context.pendingAssistantMessage.id },
+          data: {
+            content,
+            status: "COMPLETED",
+            providerKey: routed.providerKey,
+            modelKey: routed.modelKey,
+            ...(routed.result.usage?.inputTokens !== undefined ? { inputTokens: routed.result.usage.inputTokens } : {}),
+            ...(routed.result.usage?.outputTokens !== undefined ? { outputTokens: routed.result.usage.outputTokens } : {}),
+          },
+        });
+        await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date() } });
+        return message;
+      });
+      send(response, 200, {
+        userMessage: context.userMessage,
+        assistantMessage,
+        providerKey: routed.providerKey,
+        modelKey: routed.modelKey,
+        fallbackCount: routed.fallbackCount,
+        ...(routed.result.usage ? { usage: routed.result.usage } : {}),
+      }, requestId);
+      return;
+    } catch (error) {
+      const errorCode = error instanceof Error ? error.message.slice(0, 100) : "MODEL_EXECUTION_FAILED";
+      await withTenantTransaction(scope, (tx) => tx.conversationMessage.updateMany({
+        where: { id: context.pendingAssistantMessage.id, tenantId: actor.tenantId, projectId, conversationId, status: "PROCESSING" },
+        data: { status: "FAILED", errorCode },
+      }));
+      throw error;
+    }
+  }
+
   const projectAiExecutionMatch = path.match(/^\/api\/v1\/projects\/([a-zA-Z0-9_-]+)\/ai\/execute$/);
   if (projectAiExecutionMatch && method === "POST") {
     const projectId = projectAiExecutionMatch[1]!;
@@ -836,6 +1054,7 @@ async function route(request: IncomingMessage, response: ServerResponse, request
     const result = await providerRouter.execute(await readJson(request), {
       tenantId: actor.tenantId,
       projectId,
+      userId: actor.userId,
     });
     send(response, 200, {
       providerKey: result.providerKey,

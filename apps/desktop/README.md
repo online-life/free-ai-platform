@@ -5,11 +5,11 @@ This is a native Electron desktop shell for the local Free Online AI Platform in
 ## Prerequisites
 
 - Node.js 22 or newer with npm (the first-run desktop bootstrap installs the published `free-online-ai-platform` CLI into an application-owned per-user npm prefix (`npm_config_prefix`; no system-wide global installation)).
-- Docker Engine/Desktop with Docker Compose v2.
+- PostgreSQL 16+ installed as a native host service. The desktop app does not install or manage PostgreSQL.
 - A published stable GitHub source release. The CLI refuses to install an untagged or unpublished source tree.
-- Windows: PowerShell 7. macOS/Linux: Bash, OpenSSL and tar.
+- Node.js 22+ with npm. The CLI provisions its pinned pnpm runtime inside the per-user application directory; no machine-wide package-manager installation is required.
 
-The application stores platform state in the user's platform-specific install directory. New installs receive a per-user Docker Compose project name, separate PostgreSQL volume and dynamically allocated loopback ports, so different OS accounts do not share the same local database or collide on the default ports. The app discovers its assigned URLs through `free-ai url` and `free-ai api-url`. The installer persists those values in the user's private `.env` file; they are not written to machine-wide environment variables. Services remain running when the desktop window closes. Use `free-ai stop` to stop services. Provider API keys are entered only in the authenticated local workspace, not in the desktop bootstrap window.
+The application runs the API and web console as native per-user Node.js processes. PostgreSQL is an independently installed host service configured through the private `.env` file. Service PIDs and logs are stored under the user's application data directory. The app discovers loopback URLs through `free-ai url` and `free-ai api-url`. Services remain running when the desktop window closes; use `free-ai stop` to stop them. Provider API keys are entered only in the authenticated local workspace.
 
 ## Development
 

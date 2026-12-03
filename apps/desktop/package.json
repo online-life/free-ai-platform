@@ -58,7 +58,46 @@
       ],
       "artifactName": "Free-Online-AI-Platform-${version}-linux-${arch}.${ext}",
       "maintainer": "Mr. Joe"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "node-runtime"
+      },
+      {
+        "from": "node_modules/pnpm",
+        "to": "pnpm",
+        "filter": [
+          "bin/**",
+          "package.json",
+          "dist/**",
+          "lib/**"
+        ]
+      },
+      {
+        "from": "../../packages/cli",
+        "to": "cli",
+        "filter": [
+          "bin/**",
+          "package.json",
+          "README.md",
+          "LICENSE",
+          "NOTICE"
+        ]
+      },
+      {
+        "from": "../../release-artifacts/platform-source.tar.gz",
+        "to": "platform-source.tar.gz"
+      },
+      {
+        "from": "../../release-artifacts/platform-source.sha256",
+        "to": "platform-source.sha256"
+      },
+      {
+        "from": "../../release-artifacts/platform-source.manifest.json",
+        "to": "platform-source.manifest.json"
+      }
+    ]
   },
   "homepage": "https://github.com/online-life/free-online-ai-platform"
 }

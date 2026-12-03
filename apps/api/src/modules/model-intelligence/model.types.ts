@@ -13,12 +13,16 @@ export interface ModelRecord {
   latencyScore: number;
   reliabilityScore: number;
   providerKey?: string;
+  providerType?: string;
   availability?: "AVAILABLE" | "DEGRADED" | "UNAVAILABLE" | "UNKNOWN";
   freeTierStatus?: "VERIFIED_FREE" | "VERIFIED_LIMITED" | "TRIAL" | "PAID" | "UNKNOWN";
   billingMode?: "FREE" | "FREE_LIMITED" | "FREE_TRIAL" | "CREDITS" | "PAY_PER_TOKEN" | "PAY_PER_REQUEST" | "SUBSCRIPTION" | "SELF_HOSTED" | "UNKNOWN";
   inputPricePerMillion?: number | null;
   outputPricePerMillion?: number | null;
   privacyApproved?: boolean;
+  rateLimits?: Record<string, unknown>;
+  offerVerified?: boolean;
+  offerExpiresAt?: string | null;
 }
 
 export interface ModelRepository {

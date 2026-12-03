@@ -6,6 +6,7 @@ import { ProviderAdapterRegistry } from "./provider-adapter.registry";
 import { ProviderManagementService } from "./provider-management.service";
 import { PrismaProviderRepository } from "./prisma-provider.repository";
 import { PrismaProviderUsageRecorder } from "./prisma-provider-usage.recorder";
+import { PrismaProviderQuotaLedger } from "./provider-quota-ledger.service";
 import { UnifiedGatewayService } from "./unified-gateway.service";
 
 /** Production composition boundary for persisted provider/model routing. */
@@ -18,6 +19,8 @@ export function createProviderRuntime() {
     adapters,
     credentials,
     new PrismaProviderUsageRecorder(),
+    undefined,
+    new PrismaProviderQuotaLedger(),
   );
   const modelSelection = new ModelSelectionService(new PrismaModelRepository());
   return {
@@ -25,5 +28,6 @@ export function createProviderRuntime() {
     modelSelection,
     router: new SmartModelRouterService(modelSelection, gateway),
     management: new ProviderManagementService(undefined, adapters, credentials),
+    credentials,
   };
 }

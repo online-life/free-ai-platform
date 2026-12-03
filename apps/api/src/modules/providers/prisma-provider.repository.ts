@@ -1,5 +1,6 @@
 import { withTenantTransaction } from "../../infrastructure/database/transaction";
 import type { ProviderConnection, ProviderHealth } from "@prisma/client";
+import { readProviderOfferMetadata } from "./provider-ecosystem.schemas";
 import type {
   ProviderRecord,
   ProviderRepository,
@@ -51,6 +52,7 @@ export class PrismaProviderRepository implements ProviderRepository {
         },
       },
       select: {
+        id: true,
         modelId: true,
         capabilities: true,
         enabled: true,
@@ -59,11 +61,18 @@ export class PrismaProviderRepository implements ProviderRepository {
         freeTierStatus: true,
         contextWindow: true,
         maxOutputTokens: true,
+        rateLimits: true,
+        metadata: true,
       },
     }));
     if (!model) return null;
+    const offer = readProviderOfferMetadata(model.metadata);
+    const offerExpiresAt = offer?.expiresAt ?? null;
     return {
       ...model,
+      offerVerified: offer?.verificationState === "VERIFIED" && !!offerExpiresAt && Date.parse(offerExpiresAt) > Date.now(),
+      offerExpiresAt,
+      rateLimits: isUnknownRecord(model.rateLimits) ? model.rateLimits : {},
       capabilities: Array.isArray(model.capabilities)
         ? model.capabilities.filter((value): value is string => typeof value === "string")
         : [],
@@ -75,6 +84,7 @@ export class PrismaProviderRepository implements ProviderRepository {
 
 function toProviderRecord(row: ProviderConnection & { healthChecks: ProviderHealth[] }): ProviderRecord {
   const health = row.healthChecks[0];
+  const metadata = isUnknownRecord(row.metadata) ? row.metadata : {};
   const healthStatus = !health || Date.now() - health.checkedAt.getTime() > 5 * 60_000
     ? "UNKNOWN"
     : health.available ? "AVAILABLE" : "UNAVAILABLE";
@@ -94,10 +104,15 @@ function toProviderRecord(row: ProviderConnection & { healthChecks: ProviderHeal
     authenticationType: row.authenticationType as ProviderRecord["authenticationType"],
     customHeaders: isStringRecord(row.customHeaders) ? row.customHeaders : {},
     healthStatus,
+    rateLimits: isUnknownRecord(metadata.rateLimits) ? metadata.rateLimits : {},
   };
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
   return typeof value === "object" && value !== null && !Array.isArray(value) &&
     Object.values(value).every((item) => typeof item === "string");
+}
+
+function isUnknownRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -30,13 +30,15 @@ export class ModelSelectionService {
     const eligible = models.filter((model) => {
       if (!model.enabled) return false;
       if (model.availability !== "AVAILABLE") return false;
-      const verifiedFreeExecution = model.billingMode === "SELF_HOSTED" ||
-        (model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE");
+      const currentOfferEvidence = model.offerVerified === true && !!model.offerExpiresAt && Date.parse(model.offerExpiresAt) > Date.now();
+      const verifiedFreeExecution = (model.billingMode === "SELF_HOSTED" && model.providerType?.startsWith("LOCAL_") === true) ||
+        (currentOfferEvidence && model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE") ||
+        (currentOfferEvidence && model.billingMode === "FREE_LIMITED" && model.freeTierStatus === "VERIFIED_LIMITED" && hasConfiguredQuotaLimits(model.rateLimits));
       if (!verifiedFreeExecution) return false;
       if (request.requirePrivacyApproved && model.privacyApproved !== true) return false;
-      if (request.requireFree && model.billingMode !== "SELF_HOSTED" && ![
-        "VERIFIED_FREE",
-      ].includes(model.freeTierStatus ?? "UNKNOWN")) return false;
+      if (request.requireFree && !(model.billingMode === "SELF_HOSTED" && model.providerType?.startsWith("LOCAL_") === true) &&
+          !(currentOfferEvidence && ((model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE") ||
+            (model.billingMode === "FREE_LIMITED" && model.freeTierStatus === "VERIFIED_LIMITED" && hasConfiguredQuotaLimits(model.rateLimits))))) return false;
       if (request.excludedModels.includes(model.key) ||
           (model.providerKey && request.excludedModels.includes(`${model.providerKey}:${model.key}`))) return false;
       if (request.providerKey && model.providerKey !== request.providerKey) return false;
@@ -97,4 +99,15 @@ export class ModelSelectionService {
 
     return best;
   }
+}
+
+function hasConfiguredQuotaLimits(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const keys = ["requestsPerMinute", "tokensPerMinute", "requestsPerDay", "tokensPerDay", "requestsPerMonth", "tokensPerMonth", "inputTokensPerMinute", "outputTokensPerMinute"];
+  if (keys.some((key) => typeof record[key] === "number" && Number.isSafeInteger(record[key]) && (record[key] as number) > 0)) return true;
+  return ["perUser", "perAgent"].some((scopeKey) => {
+    const scoped = record[scopeKey];
+    return typeof scoped === "object" && scoped !== null && !Array.isArray(scoped) && Object.values(scoped).some((limit) => typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0);
+  });
 }

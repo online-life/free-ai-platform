@@ -17,9 +17,11 @@ export interface ProviderRecord {
   authenticationType: "BEARER" | "NONE";
   customHeaders: Record<string, string>;
   healthStatus: "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN";
+  rateLimits?: Record<string, unknown>;
 }
 
 export interface ProviderModelRecord {
+  id: string;
   modelId: string;
   capabilities: string[];
   enabled: boolean;
@@ -28,12 +30,17 @@ export interface ProviderModelRecord {
   freeTierStatus: ProviderRecord["freeTierStatus"];
   contextWindow: number | null;
   maxOutputTokens: number | null;
+  rateLimits: Record<string, unknown>;
+  offerVerified: boolean;
+  offerExpiresAt: string | null;
 }
 
 export interface ProviderRequestScope {
   tenantId: string;
   projectId: string;
   taskId?: string;
+  userId?: string;
+  agentId?: string;
 }
 
 export interface FreeLLMAPIUsageSnapshot {

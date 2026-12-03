@@ -2,7 +2,7 @@ import type { ModelCapability, Prisma } from "@prisma/client";
 import { withTenantTransaction } from "../../infrastructure/database/transaction";
 import { toPrismaJson } from "../../infrastructure/database/prisma-json";
 import type { ModelRecord, ModelRepository } from "./model.types";
-import { isLocalAggregatorProviderKey } from "../providers/provider-ecosystem.schemas";
+import { isLocalAggregatorProviderKey, readProviderOfferMetadata } from "../providers/provider-ecosystem.schemas";
 
 const capabilitySet = new Set<string>([
   "TEXT_GENERATION", "REASONING", "CODE_GENERATION", "EMBEDDINGS", "VISION",
@@ -84,7 +84,7 @@ export class PrismaModelRepository implements ModelRepository {
 }
 
 export function isModelVisibleUnderPolicy(
-  model: Pick<ModelRecord, "billingMode" | "freeTierStatus" | "providerKey">,
+  model: Pick<ModelRecord, "billingMode" | "freeTierStatus" | "providerKey" | "providerType" | "rateLimits" | "offerVerified" | "offerExpiresAt">,
   policy: {
     freeModelsEnabled: boolean;
     paidModelsEnabled: boolean;
@@ -94,13 +94,14 @@ export function isModelVisibleUnderPolicy(
   },
 ): boolean {
   if (model.billingMode === "SELF_HOSTED") {
-    return !model.providerKey || !isLocalAggregatorProviderKey(model.providerKey)
-      ? policy.localModelsEnabled === true
-      : false;
+    return model.providerType?.startsWith("LOCAL_") === true &&
+      !isLocalAggregatorProviderKey(model.providerKey ?? "") && policy.localModelsEnabled === true;
   }
-  const free = model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE";
+  const currentEvidence = model.offerVerified === true && !!model.offerExpiresAt && Date.parse(model.offerExpiresAt) > Date.now();
+  const free = currentEvidence && ((model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE") ||
+    (model.billingMode === "FREE_LIMITED" && model.freeTierStatus === "VERIFIED_LIMITED" && hasConfiguredQuotaLimits(model.rateLimits)));
   const paid = ["PAID", "PAY_PER_TOKEN", "PAY_PER_REQUEST", "SUBSCRIPTION"].includes(model.billingMode ?? "") || model.freeTierStatus === "PAID";
-  // Unknown and limited pricing is never promoted into normal selectors.
+  // Limited-free offers are visible only when enforceable model-level limits exist; unknown remains blocked.
   return free
     ? policy.freeModelsEnabled && policy.platformFreeModelsEnabled === true
     : paid && policy.paidModelsEnabled && policy.platformPaidModelsEnabled === true;
@@ -117,6 +118,8 @@ function mapModel(row: Prisma.ProviderModelGetPayload<{
     (item): item is ModelCapability => typeof item === "string" && capabilitySet.has(item),
   );
   const latestHealth = row.provider.healthChecks[0];
+  const offer = readProviderOfferMetadata(row.metadata);
+  const offerExpiresAt = offer?.expiresAt ?? null;
   const latestEvaluation = row.evaluations[0];
   const metrics = latestEvaluation?.metrics && typeof latestEvaluation.metrics === "object" && !Array.isArray(latestEvaluation.metrics)
     ? latestEvaluation.metrics as Prisma.JsonObject
@@ -141,11 +144,29 @@ function mapModel(row: Prisma.ProviderModelGetPayload<{
         ? "UNAVAILABLE"
         : "UNKNOWN",
     providerKey: row.provider.key,
+    providerType: row.provider.providerType,
     privacyApproved: row.privacyApproved,
+    rateLimits: isUnknownRecord(row.rateLimits) ? row.rateLimits : {},
+    offerVerified: offer?.verificationState === "VERIFIED" && !!offerExpiresAt && Date.parse(offerExpiresAt) > Date.now(),
+    offerExpiresAt,
     inputPricePerMillion: row.inputPricePerMillion == null ? null : Number(row.inputPricePerMillion),
     outputPricePerMillion: row.outputPricePerMillion == null ? null : Number(row.outputPricePerMillion),
     qualityScore: score("quality"),
     latencyScore: score("latency"),
     reliabilityScore: score("reliability"),
   };
+}
+
+function isUnknownRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasConfiguredQuotaLimits(value: unknown): boolean {
+  if (!isUnknownRecord(value)) return false;
+  const keys = ["requestsPerMinute", "tokensPerMinute", "requestsPerDay", "tokensPerDay", "requestsPerMonth", "tokensPerMonth", "inputTokensPerMinute", "outputTokensPerMinute"];
+  if (keys.some((key) => typeof value[key] === "number" && Number.isSafeInteger(value[key]) && (value[key] as number) > 0)) return true;
+  return ["perUser", "perAgent"].some((scopeKey) => {
+    const scoped = value[scopeKey];
+    return isUnknownRecord(scoped) && Object.values(scoped).some((limit) => typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0);
+  });
 }

@@ -1,7 +1,8 @@
 import { providerIdentityRegistry, providerIdentity, providerMark } from "./provider-identity.js";
 import { providerPresets, getProviderPreset } from "./provider-presets.js";
+import { ecosystemCatalog, ecosystemCatalogItems, ecosystemCatalogUniqueCount, ecosystemWebsite } from "./provider-ecosystem-catalog.js";
 
-const pages = ["dashboard", "projects", "agents", "models", "providers", "routing", "executions", "devices", "workspaces", "workflows", "monitoring", "users", "roles", "sessions", "settings"];
+const pages = ["dashboard", "projects", "chat", "agents", "models", "providers", "routing", "executions", "devices", "workspaces", "workflows", "monitoring", "users", "roles", "sessions", "settings"];
 const publicPageData = {
   home: { title: "Free Online AI Platform", description: "A self-hosted control plane for AI projects, providers, models, agents, workflows, and local execution.", eyebrow: "SELF-HOSTED AI OPERATIONS", heading: "Build your AI workspace on your terms.", body: "Free Online AI Platform brings project coordination, model policy, provider connections, agent definitions, workflow orchestration, and runtime operations into one self-hosted workspace.", cards: [["Projects and tasks", "Organize requests, tasks, decisions, and deliverables within project boundaries."], ["Models and providers", "Review connection health, capabilities, privacy, and pricing policy before use."], ["Agents and workflows", "Manage versioned agents and workflow runs with explicit permissions and approvals."], ["Local runtime", "Connect runtime devices for isolated execution paths managed by platform policy."]] },
   about: { title: "About", description: "Learn about the architecture and goals of Free Online AI Platform.", eyebrow: "ABOUT THE PLATFORM", heading: "A control plane for AI work", body: "Free Online AI Platform is a self-hosted, general-purpose AI operations platform. It is designed around a modular control plane and a separately bounded execution plane, with project isolation and centralized provider access." },
@@ -29,11 +30,11 @@ const copy = {
 };
 
 const pageMeta = {
-  dashboard: ["overview", "⌂"], projects: ["projectTitle", "▦"], agents: ["agentTitle", "✳"], models: ["modelTitle", "◈"], providers: ["providerTitle", "⌘"], routing: ["routingTitle", "⤳"], executions: ["executionsTitle", "▷"], devices: ["devices", "⌁"], workspaces: ["workspaces", "▣"], workflows: ["workflowsTitle", "⑂"], monitoring: ["monitoringTitle", "⌁"], users: ["usersTitle", "♙"], roles: ["rolesTitle", "⊞"], sessions: ["sessionsTitle", "◷"], settings: ["settingsTitle", "⚙"]
+  dashboard: ["overview", "⌂"], projects: ["projectTitle", "▦"], chat: ["chatTitle", "◉"], agents: ["agentTitle", "✳"], models: ["modelTitle", "◈"], providers: ["providerTitle", "⌘"], routing: ["routingTitle", "⤳"], executions: ["executionsTitle", "▷"], devices: ["devices", "⌁"], workspaces: ["workspaces", "▣"], workflows: ["workflowsTitle", "⑂"], monitoring: ["monitoringTitle", "⌁"], users: ["usersTitle", "♙"], roles: ["rolesTitle", "⊞"], sessions: ["sessionsTitle", "◷"], settings: ["settingsTitle", "⚙"]
 };
 
 const extraCopy = {
-  en: { signIn: "Sign in", signOut: "Sign out", account: "Account", logInTitle: "Sign in to Free Online AI Platform", tenantName: "Platform name", tenantSlug: "Platform URL name", username: "Username", password: "Password", continue: "Continue", cancel: "Cancel", creating: "Creating…", projectName: "Project name", projectKey: "Project key (e.g. NOVA)", description: "Description (optional)", create: "Create", loading: "Loading…", signInRequired: "Sign in to load your projects.", createTask: "Add task", taskTitle: "Task title", taskDescription: "Task description (optional)", backProjects: "← All projects", noProjects: "No projects yet. Create one to get started.", taskCount: "tasks", invalidCredentials: "Could not sign in. Check your platform ID and credentials.", requestFailed: "Request failed", taskCreated: "Task created", projectCreated: "Project created", workspaceId: "Platform ID", copyId: "Copy platform ID", providerCreate: "Save disabled provider", providerName: "Provider display name", providerKey: "Provider key", providerType: "Connector type", providerBaseUrl: "API base URL", providerApiKey: "API key (optional for local)", providerSaved: "Provider saved disabled. No external request was made.", tasks: "Tasks", apiOnline: "API connected", database: "Database", connected: "Connected", notConnected: "Not connected", retry: "Retry", tenantRequired: "Platform ID is required" },
+  en: { chatTitle: "AI Chat", chatDesc: "Persistent project conversations routed through verified free or self-hosted models.", signIn: "Sign in", signOut: "Sign out", account: "Account", logInTitle: "Sign in to Free Online AI Platform", tenantName: "Platform name", tenantSlug: "Platform URL name", username: "Username", password: "Password", continue: "Continue", cancel: "Cancel", creating: "Creating…", projectName: "Project name", projectKey: "Project key (e.g. NOVA)", description: "Description (optional)", create: "Create", loading: "Loading…", signInRequired: "Sign in to load your projects.", createTask: "Add task", taskTitle: "Task title", taskDescription: "Task description (optional)", backProjects: "← All projects", noProjects: "No projects yet. Create one to get started.", taskCount: "tasks", invalidCredentials: "Could not sign in. Check your platform ID and credentials.", requestFailed: "Request failed", taskCreated: "Task created", projectCreated: "Project created", workspaceId: "Platform ID", copyId: "Copy platform ID", providerCreate: "Save disabled provider", providerName: "Provider display name", providerKey: "Provider key", providerType: "Connector type", providerBaseUrl: "API base URL", providerApiKey: "API key (optional for local)", providerSaved: "Provider saved disabled. No external request was made.", tasks: "Tasks", apiOnline: "API connected", database: "Database", connected: "Connected", notConnected: "Not connected", retry: "Retry", tenantRequired: "Platform ID is required" },
 };
 Object.assign(extraCopy.en, { addModelMetadata: "Add model metadata", modelId: "Model ID", capabilitiesCsv: "Capabilities, comma separated", saveModel: "Save model", noEnabledModels: "No active models", modelsNeedHealth: "Models remain disabled until a provider has a verified health check and their billing and capabilities are reviewed.", modelMetadataSaved: "Model metadata saved disabled.", copied: "Copied" });
 Object.assign(extraCopy.en, { enableFreeModels: "Enable Free Models", enablePaidModels: "Enable Paid Models", paidSpendBlocked: "Paid visibility does not authorize spending. Paid execution remains disabled by platform policy.", modelPolicySaved: "Model visibility policy saved.", save: "Save" });
@@ -93,7 +94,7 @@ function render() {
   document.querySelectorAll(".nav a[data-page]").forEach((link) => link.classList.toggle("active", link.dataset.page === page));
   document.querySelector("#breadcrumb-current").textContent = title;
   document.title = `${title} — Free Online AI Platform`;
-  if (page === "dashboard") renderDashboard(); else if (page === "settings") renderSettings(); else if (page === "projects") void renderProjects(); else if (page === "providers") void renderProviders(); else if (page === "models") void renderModels(); else if (page === "agents") void renderAgents(); else if (page === "workflows") void renderWorkflows(); else if (page === "devices") void renderDevices(); else if (page === "workspaces") void renderWorkspaces(); else if (page === "executions") void renderRuntimeJobs(); else if (page === "users") void renderUsers(); else if (page === "roles") void renderRoles(); else if (page === "sessions") void renderSessions(); else renderSection(page, title, icon);
+  if (page === "dashboard") renderDashboard(); else if (page === "settings") renderSettings(); else if (page === "projects") void renderProjects(); else if (page === "chat") void renderChat(); else if (page === "providers") void renderProviders(); else if (page === "models") void renderModels(); else if (page === "agents") void renderAgents(); else if (page === "workflows") void renderWorkflows(); else if (page === "devices") void renderDevices(); else if (page === "workspaces") void renderWorkspaces(); else if (page === "executions") void renderRuntimeJobs(); else if (page === "users") void renderUsers(); else if (page === "roles") void renderRoles(); else if (page === "sessions") void renderSessions(); else renderSection(page, title, icon);
   updateAccountButton();
 }
 
@@ -112,11 +113,12 @@ async function renderPublicSite(key) {
   const allLinks = [["home", "Home"], ["about", "About"], ["features", "Features"], ["platform", "Platform Modules"], ["providers", "AI Providers"], ["models", "Models"], ["pricing", "Pricing and Plans"], ["contact", "Contact"], ["documentation", "Documentation"], ["faq", "FAQ"], ["terms", "Terms of Service"], ["privacy", "Privacy Policy"]];
   const cards = (page.cards || []).map(([heading, body]) => `<article class="public-card"><h2>${escapeHtml(heading)}</h2><p>${escapeHtml(body)}</p></article>`).join("");
   const providerCards = page.providerCards ? Object.values(providerIdentityRegistry).map((provider) => `<article class="public-card provider-public-card">${providerMark(provider.id, provider.name)}<div><h2>${escapeHtml(provider.name)}</h2><p>${escapeHtml(provider.integrationType)} · ${escapeHtml(provider.verification)}. Connection status is deployment-specific.</p></div></article>`).join("") : "";
+  const ecosystemPublicCatalog = page.providerCards ? `<section class="public-ecosystem"><h2>Provider and connector ecosystem</h2><p>The catalog below is the coverage inventory. Catalog presence does not mean the integration is already implemented or that its models are free.</p><div class="public-ecosystem-groups">${ecosystemCatalog.map((group) => `<details><summary>${escapeHtml(group.category)} · ${group.names.length}</summary><ul>${group.names.map((name) => `<li>${ecosystemWebsite(name) ? `<a href="${ecosystemWebsite(name)}" target="_blank" rel="noopener noreferrer">${escapeHtml(name)}</a>` : escapeHtml(name)}</li>`).join("")}</ul></details>`).join("")}</div></section>` : "";
   const faqs = (page.faqs || []).map(([question, answer]) => `<details class="public-faq"><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("");
   const configuredBody = key === "contact" ? `<p>${escapeHtml(settings.contactDescription || page.body)}</p><div class="public-contact-links">${settings.contactEmail ? `<a href="mailto:${encodeURIComponent(settings.contactEmail)}">${escapeHtml(settings.contactEmail)}</a>` : ""}${settings.contactUrl ? `<a href="${safePublicUrl(settings.contactUrl)}" target="_blank" rel="noopener noreferrer">Contact page</a>` : ""}${settings.supportUrl ? `<a href="${safePublicUrl(settings.supportUrl)}" target="_blank" rel="noopener noreferrer">Support</a>` : ""}</div>` : key === "privacy" ? `<p>${escapeHtml(settings.pageContent?.[key] || page.body || "")}</p><p><a href="https://github.com/online-life/free-ai-platform/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Read the full Privacy Policy</a></p>` : `<p>${escapeHtml(key === "home" ? settings.platformDescription || page.body : settings.pageContent?.[key] || page.body || "")}</p>`;
   const socials = Array.isArray(settings.socialLinks) ? settings.socialLinks.filter((item) => item && typeof item.label === "string" && typeof item.url === "string" && safePublicUrl(item.url)).map((item) => `<a href="${safePublicUrl(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)}</a>`).join("") : "";
   const loginAction = authState && sessionVerified ? `<a class="primary-button" href="#dashboard">Open workspace</a>` : `<button class="primary-button" type="button" data-public-login>Sign in</button>`;
-  root.innerHTML = `<header class="public-header"><a class="brand" href="#public-home" aria-label="${escapeHtml(title)} home"><img class="brand-symbol" src="/assets/free-ai-platform-symbol.svg" alt=""/><span class="brand-name">${escapeHtml(title)}</span></a><nav aria-label="Primary navigation">${primaryLinks.map(([route, label]) => `<a href="#public-${route}">${escapeHtml(label)}</a>`).join("")}</nav><details class="public-menu"><summary aria-label="Open site menu">Menu</summary><nav aria-label="All public pages">${allLinks.map(([route, label]) => `<a href="#public-${route}">${escapeHtml(label)}</a>`).join("")}</nav></details>${loginAction}</header><main id="public-main"><section class="public-hero"><p class="eyebrow">${escapeHtml(page.eyebrow)}</p><h1>${escapeHtml(page.heading)}</h1>${configuredBody}${key === "home" ? `<div class="public-hero-actions">${loginAction}<a class="secondary-button" href="#public-features">Explore capabilities</a></div>` : key === "login" ? loginAction : ""}</section>${cards || providerCards ? `<section class="public-card-grid" aria-label="${escapeHtml(page.title)}">${cards}${providerCards}</section>` : ""}${faqs ? `<section class="public-faq-list"><h2>Answers</h2>${faqs}</section>` : ""}</main><footer class="public-footer"><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(settings.footerText || settings.platformDescription || "Self-hosted AI operations under your control.")}</p>${socials ? `<nav aria-label="Social links">${socials}</nav>` : ""}</div><nav aria-label="Footer navigation">${allLinks.map(([route, label]) => `<a href="#public-${route}">${escapeHtml(label)}</a>`).join("")}</nav><span>© ${new Date().getFullYear()} ${escapeHtml(title)}</span></footer>`;
+  root.innerHTML = `<header class="public-header"><a class="brand" href="#public-home" aria-label="${escapeHtml(title)} home"><img class="brand-symbol" src="/assets/free-ai-platform-symbol.svg" alt=""/><span class="brand-name">${escapeHtml(title)}</span></a><nav aria-label="Primary navigation">${primaryLinks.map(([route, label]) => `<a href="#public-${route}">${escapeHtml(label)}</a>`).join("")}</nav><details class="public-menu"><summary aria-label="Open site menu">Menu</summary><nav aria-label="All public pages">${allLinks.map(([route, label]) => `<a href="#public-${route}">${escapeHtml(label)}</a>`).join("")}</nav></details>${loginAction}</header><main id="public-main"><section class="public-hero"><p class="eyebrow">${escapeHtml(page.eyebrow)}</p><h1>${escapeHtml(page.heading)}</h1>${configuredBody}${key === "home" ? `<div class="public-hero-actions">${loginAction}<a class="secondary-button" href="#public-features">Explore capabilities</a></div>` : key === "login" ? loginAction : ""}</section>${cards || providerCards ? `<section class="public-card-grid" aria-label="${escapeHtml(page.title)}">${cards}${providerCards}</section>` : ""}${ecosystemPublicCatalog}${faqs ? `<section class="public-faq-list"><h2>Answers</h2>${faqs}</section>` : ""}</main><footer class="public-footer"><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(settings.footerText || settings.platformDescription || "Self-hosted AI operations under your control.")}</p>${socials ? `<nav aria-label="Social links">${socials}</nav>` : ""}</div><nav aria-label="Footer navigation">${allLinks.map(([route, label]) => `<a href="#public-${route}">${escapeHtml(label)}</a>`).join("")}</nav><span>© ${new Date().getFullYear()} ${escapeHtml(title)}</span></footer>`;
   document.title = key === "home" ? title : `${page.title} — ${title}`;
   document.querySelector('meta[name="description"]')?.setAttribute("content", page.description);
   root.querySelectorAll("[data-public-login]").forEach((button) => button.addEventListener("click", () => openAuth("login")));
@@ -295,6 +297,17 @@ function renderSettings() {
   if (authState) {
     content.querySelector(".settings-grid").insertAdjacentHTML("afterbegin", `<article class="panel setting-card wide"><div class="setting-icon">▣</div><div class="setting-info"><h2>${escapeHtml(t("workspaceId"))}</h2><code class="tenant-id">${escapeHtml(authState.tenantId)}</code></div><button class="help-button" id="copy-tenant-id">${escapeHtml(t("copyId"))}</button></article>`);
     content.querySelector("#copy-tenant-id").addEventListener("click", async () => { try { await navigator.clipboard.writeText(authState.tenantId); showToast(t("copied")); } catch { showToast(authState.tenantId); } });
+    content.querySelector(".settings-grid").insertAdjacentHTML("beforeend", '<article class="panel setting-card wide"><div class="setting-icon">⌑</div><div class="setting-info"><h2>Secret encryption key rotation</h2><p>Re-encrypt stored provider credentials and secrets with the active master-key version. Secret values are never returned.</p></div><button class="secondary-button" id="rotate-secrets">Rotate encrypted secrets</button></article>');
+    content.querySelector("#rotate-secrets").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      if (!window.confirm("Re-encrypt all stored provider credentials and secrets for this tenant using the active master key?")) return;
+      button.disabled = true;
+      try {
+        const result = await apiRequest("/api/v1/admin/security/rotate-secrets", { method: "POST", body: {} });
+        showToast("Re-encrypted " + result.secretsReencrypted + " secrets and " + result.providerCredentialsReencrypted + " provider credentials.");
+      } catch (error) { showToast(error.message); }
+      finally { button.disabled = false; }
+    });
     content.querySelector(".settings-grid").insertAdjacentHTML("beforeend", `<article class="panel setting-card wide public-settings-card"><div class="setting-info"><h2>Public website content</h2><p>These settings are stored by the platform API. They are public after saving; do not enter secrets or private information.</p></div><details><summary>Edit public content</summary><form class="provider-create-form" id="public-settings-form"><label>Platform name<input name="platformName" required minlength="2" maxlength="100"/></label><label>Platform description<textarea name="platformDescription" maxlength="1000" rows="3"></textarea></label><label>Contact description<textarea name="contactDescription" maxlength="1000" rows="2"></textarea></label><label>Public contact email<input name="contactEmail" type="email" maxlength="254"/></label><label>Public contact URL (HTTPS)<input name="contactUrl" type="url" placeholder="https://"/></label><label>Public support URL (HTTPS)<input name="supportUrl" type="url" placeholder="https://"/></label><label>Footer content<textarea name="footerText" maxlength="500" rows="2"></textarea></label><label>Social links (JSON array of {label, url})<textarea name="socialLinks" rows="4" placeholder='[{"label":"Community","url":"https://example.org/community"}]'></textarea></label><label>Terms of Service content<textarea name="terms" maxlength="20000" rows="6"></textarea></label><label>Privacy Policy content<textarea name="privacy" maxlength="20000" rows="6"></textarea></label><p class="public-settings-error hidden" role="alert"></p><button class="primary-button" type="submit">Save public settings</button></form></details></article>`);
     void loadPublicSettingsForm();
   }
@@ -511,6 +524,160 @@ async function refreshDashboardMetrics() {
   });
 }
 
+async function renderChat() {
+  if (!authState) {
+    content.innerHTML = `<section class="page-heading"><div><h1>${escapeHtml(t("chatTitle"))}</h1><p class="lead">${escapeHtml(t("chatDesc"))}</p></div></section><section class="panel section-status"><h2>${escapeHtml(t("signInRequired"))}</h2><button class="primary-button" id="chat-sign-in">${escapeHtml(t("signIn"))}</button></section>`;
+    content.querySelector("#chat-sign-in")?.addEventListener("click", () => openAuth("login"));
+    return;
+  }
+  content.innerHTML = `<section class="page-heading"><div><div class="eyebrow">CONVERSATIONS</div><h1>${escapeHtml(t("chatTitle"))}</h1><p class="lead">${escapeHtml(t("chatDesc"))}</p></div></section><section class="chat-layout panel"><aside class="chat-sidebar"><label>Project<select id="chat-project-select"><option value="">Loading projects…</option></select></label><button class="primary-button" id="chat-new">＋ New conversation</button><input id="chat-search" type="search" placeholder="Search conversations…"/><label class="chat-archived-filter"><input id="chat-include-archived" type="checkbox"/> Include archived</label><div class="chat-conversation-list" id="chat-conversation-list"></div></aside><section class="chat-main"><div class="chat-transcript" id="chat-transcript" aria-live="polite"><p class="empty-task">Choose a project and start a conversation.</p></div><form class="chat-compose" id="chat-compose"><textarea name="content" rows="3" maxlength="20000" required placeholder="Ask a question or describe what you want to build…"></textarea><button class="primary-button" type="submit">Send</button></form><p class="chat-status" id="chat-status" role="status"></p></section></section>`;
+  const projectSelect = content.querySelector("#chat-project-select");
+  const conversationList = content.querySelector("#chat-conversation-list");
+  const searchField = content.querySelector("#chat-search");
+  const includeArchived = content.querySelector("#chat-include-archived");
+  const transcript = content.querySelector("#chat-transcript");
+  const compose = content.querySelector("#chat-compose");
+  const status = content.querySelector("#chat-status");
+  let projectId = null;
+  let conversationId = null;
+  let busy = false;
+  const exportButton = document.createElement("button");
+  exportButton.className = "text-button chat-export";
+  exportButton.textContent = "Export conversation";
+  exportButton.disabled = true;
+  content.querySelector(".chat-main").insertBefore(exportButton, compose);
+  exportButton.addEventListener("click", async () => {
+    if (!conversationId) return;
+    try {
+      const endpoint = "/api/v1/projects/" + encodeURIComponent(projectId) + "/conversations/" + encodeURIComponent(conversationId) + "/messages";
+      const result = await apiRequest(endpoint);
+      const markdown = result.items.map((message) => "## " + (message.role === "assistant" ? "Assistant" : "User") + "\n\n" + (message.content || (message.errorCode ? "[Failed: " + message.errorCode + "]" : ""))).join("\n\n---\n\n");
+      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "conversation-" + conversationId + ".md";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) { status.textContent = error.message; }
+  });
+
+  const renderMessages = (items) => {
+    transcript.innerHTML = items.length ? items.map((message) => `<article class="chat-message ${message.role === "assistant" ? "assistant" : "user"}"><div class="chat-message-meta"><strong>${message.role === "assistant" ? "Assistant" : "You"}</strong><small>${message.status === "FAILED" ? `Failed · ${escapeHtml(message.errorCode || "MODEL_EXECUTION_FAILED")}` : message.providerKey ? `${escapeHtml(message.providerKey)} · ${escapeHtml(message.modelKey || "")}` : escapeHtml(new Date(message.createdAt).toLocaleString())}</small></div><p>${escapeHtml(message.content || (message.status === "FAILED" ? "The model request failed." : ""))}</p></article>`).join("") : '<p class="empty-task">No messages yet. Send the first message below.</p>';
+    transcript.scrollTop = transcript.scrollHeight;
+  };
+
+  const loadMessages = async (id) => {
+    const result = await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(id)}/messages`);
+    if (conversationId === id && transcript.isConnected) renderMessages(result.items);
+  };
+
+  const loadConversations = async () => {
+    if (!projectId) return;
+    const params = new URLSearchParams();
+    if (searchField.value.trim()) params.set("q", searchField.value.trim());
+    if (includeArchived.checked) params.set("includeArchived", "true");
+    const result = await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/conversations?${params.toString()}`);
+    if (!conversationList.isConnected) return;
+    conversationList.innerHTML = result.items.length ? result.items.map((item) => `<div class="chat-conversation-row"><button class="chat-conversation ${item.id === conversationId ? "active" : ""}" data-id="${escapeHtml(item.id)}"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.lastMessageAt ? new Date(item.lastMessageAt).toLocaleString() : "New")} · ${escapeHtml(item.status)}</small></button><button class="chat-archive" data-id="${escapeHtml(item.id)}" data-status="${escapeHtml(item.status)}">${item.status === "ARCHIVED" ? "Restore" : "Archive"}</button></div>`).join("") : '<p class="empty-task">No matching conversations.</p>';
+    conversationList.querySelectorAll(".chat-conversation[data-id]").forEach((button) => button.addEventListener("click", async () => {
+      conversationId = button.dataset.id;
+      exportButton.disabled = false;
+      await loadConversations();
+      try { await loadMessages(conversationId); } catch (error) { status.textContent = error.message; }
+    }));
+    conversationList.querySelectorAll(".chat-archive").forEach((button) => button.addEventListener("click", async () => {
+      const nextStatus = button.dataset.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED";
+      try {
+        await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(button.dataset.id)}`, { method: "PATCH", body: { status: nextStatus } });
+        if (conversationId === button.dataset.id && nextStatus === "ARCHIVED") {
+          conversationId = null;
+          exportButton.disabled = true;
+          transcript.innerHTML = '<p class="empty-task">Conversation archived. Create or select another conversation.</p>';
+        }
+        await loadConversations();
+      } catch (error) { status.textContent = error.message; }
+    }));
+  };
+
+  try {
+    const projects = await apiRequest("/api/v1/projects");
+    projectSelect.innerHTML = projects.items.length
+      ? projects.items.map((project) => `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`).join("")
+      : '<option value="">No projects available</option>';
+    if (!projects.items.length) {
+      status.textContent = "Create a project before starting a conversation.";
+      compose.querySelector("button").disabled = true;
+      content.querySelector("#chat-new").disabled = true;
+      return;
+    }
+    projectId = projects.items.find((project) => project.id === activeProjectId)?.id || projects.items[0].id;
+    projectSelect.value = projectId;
+    await loadConversations();
+  } catch (error) {
+    status.textContent = error.message;
+    return;
+  }
+
+  searchField.addEventListener("input", () => { void loadConversations().catch((error) => { status.textContent = error.message; }); });
+  includeArchived.addEventListener("change", () => { void loadConversations().catch((error) => { status.textContent = error.message; }); });
+
+  projectSelect.addEventListener("change", async () => {
+    projectId = projectSelect.value;
+    activeProjectId = projectId;
+    conversationId = null;
+    exportButton.disabled = true;
+    transcript.innerHTML = '<p class="empty-task">Choose a conversation or create a new one.</p>';
+    try { await loadConversations(); } catch (error) { status.textContent = error.message; }
+  });
+
+  content.querySelector("#chat-new").addEventListener("click", async () => {
+    if (busy || !projectId) return;
+    try {
+      const created = await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/conversations`, { method: "POST", body: {} });
+      conversationId = created.id;
+      exportButton.disabled = false;
+      await loadConversations();
+      renderMessages([]);
+      compose.querySelector("textarea").focus();
+    } catch (error) { status.textContent = error.message; }
+  });
+
+  compose.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (busy || !projectId) return;
+    const field = compose.querySelector("textarea");
+    const contentValue = field.value.trim();
+    if (!contentValue) return;
+    busy = true;
+    compose.querySelector("button").disabled = true;
+    status.textContent = "Routing to an eligible free model…";
+    try {
+      if (!conversationId) {
+        const created = await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/conversations`, { method: "POST", body: {} });
+        conversationId = created.id;
+        exportButton.disabled = false;
+      }
+      await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(conversationId)}/messages`, {
+        method: "POST",
+        body: { content: contentValue, selection: {}, parameters: { max_tokens: 2048 }, maxFallbacks: 2 },
+      });
+      field.value = "";
+      await loadConversations();
+      await loadMessages(conversationId);
+      status.textContent = "Message saved.";
+    } catch (error) {
+      status.textContent = error.message;
+      if (conversationId) {
+        try { await loadMessages(conversationId); } catch { /* keep the original request error visible */ }
+      }
+    } finally {
+      busy = false;
+      compose.querySelector("button").disabled = false;
+    }
+  });
+}
+
 async function renderProjects() {
   if (!authState) {
     content.innerHTML = `<section class="page-heading"><div><div class="eyebrow">${escapeHtml(t("sections"))}</div><h1>${escapeHtml(t("projectTitle"))}</h1><p class="lead">${escapeHtml(t("projectDesc"))}</p></div></section><section class="panel section-status"><div class="empty-illustration">▦</div><h2>${escapeHtml(t("signInRequired"))}</h2><button class="primary-button" id="projects-sign-in">${escapeHtml(t("signIn"))}</button></section>`;
@@ -546,8 +713,17 @@ async function renderProjectDetail(projectId) {
   try {
     const [project, taskResult] = await Promise.all([apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}`), apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/tasks`)]);
     if (location.hash.slice(1) !== "projects" || activeProjectId !== projectId) return;
-    content.innerHTML = `<section class="page-heading"><div><button class="text-button" id="back-projects">${escapeHtml(t("backProjects"))}</button><div class="eyebrow project-keyline">${escapeHtml(project.key)} · ${escapeHtml(project.status)}</div><h1>${escapeHtml(project.name)}</h1><p class="lead">${escapeHtml(project.description || t("projectDesc"))}</p></div></section><section class="panel tasks-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("operations"))}</div><h2>${escapeHtml(t("tasks"))}</h2></div><span class="policy-tag">${taskResult.items.length} ${escapeHtml(t("taskCount"))}</span></div><form class="inline-task-form" id="task-create-form"><input name="title" required minlength="3" maxlength="200" placeholder="${escapeHtml(t("taskTitle"))}" /><input name="description" maxlength="20000" placeholder="${escapeHtml(t("taskDescription"))}" /><button class="primary-button" type="submit">＋ ${escapeHtml(t("createTask"))}</button></form><div class="task-list">${taskResult.items.length ? taskResult.items.map((task) => `<article class="task-row"><span class="task-marker">${task.status === "DONE" ? "✓" : "·"}</span><span><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.status)} · ${escapeHtml(task.priority)}</small></span></article>`).join("") : `<p class="empty-task">${escapeHtml(t("noData"))}</p>`}</div></section><section class="panel tasks-panel project-ai-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("models"))}</div><h2>Run a project request</h2></div><span class="policy-tag">Verified free or self-hosted only</span></div><p class="panel-description">Requests use the central provider gateway. Only enabled models with verified free pricing or self-hosted classification are eligible. Unknown and paid models remain blocked.</p><form class="project-ai-form" id="project-ai-form"><label for="project-ai-prompt">Prompt</label><textarea id="project-ai-prompt" name="prompt" required minlength="1" maxlength="12000" rows="4" placeholder="Describe the task for the selected model"></textarea><button class="primary-button" type="submit">Run request</button></form><p class="error-state hidden" id="project-ai-error" role="status"></p><section class="provider-card hidden" id="project-ai-result" aria-live="polite"><strong id="project-ai-model"></strong><pre id="project-ai-output"></pre><small id="project-ai-usage"></small></section></section>`;
+    const projectTransitions = { DRAFT: ["ACTIVE", "CANCELLED", "ARCHIVED"], ACTIVE: ["ON_HOLD", "COMPLETED", "CANCELLED"], ON_HOLD: ["ACTIVE", "CANCELLED", "ARCHIVED"], COMPLETED: ["ACTIVE", "ARCHIVED"], CANCELLED: ["ARCHIVED"], ARCHIVED: ["ACTIVE"] };
+    const nextStatuses = projectTransitions[project.status] || [];
+    content.innerHTML = `<section class="page-heading"><div><button class="text-button" id="back-projects">${escapeHtml(t("backProjects"))}</button><div class="eyebrow project-keyline">${escapeHtml(project.key)} · ${escapeHtml(project.status)}</div><h1>${escapeHtml(project.name)}</h1><p class="lead">${escapeHtml(project.description || t("projectDesc"))}</p><div class="project-actions"><button class="secondary-button" id="project-open-chat">Open project chat</button>${nextStatuses.length ? `<label class="project-status-control">Lifecycle<select id="project-next-status">${nextStatuses.map((status) => `<option value="${status}">${status}</option>`).join("")}</select></label><button class="text-button" id="project-status-save">Update status</button>` : ""}</div></div></section><section class="panel tasks-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("operations"))}</div><h2>${escapeHtml(t("tasks"))}</h2></div><span class="policy-tag">${taskResult.items.length} ${escapeHtml(t("taskCount"))}</span></div><form class="inline-task-form" id="task-create-form"><input name="title" required minlength="3" maxlength="200" placeholder="${escapeHtml(t("taskTitle"))}" /><input name="description" maxlength="20000" placeholder="${escapeHtml(t("taskDescription"))}" /><button class="primary-button" type="submit">＋ ${escapeHtml(t("createTask"))}</button></form><div class="task-list">${taskResult.items.length ? taskResult.items.map((task) => `<article class="task-row"><span class="task-marker">${task.status === "DONE" ? "✓" : "·"}</span><span><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.status)} · ${escapeHtml(task.priority)}</small></span></article>`).join("") : `<p class="empty-task">${escapeHtml(t("noData"))}</p>`}</div></section><section class="panel tasks-panel project-ai-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("models"))}</div><h2>Run a project request</h2></div><span class="policy-tag">Verified free or self-hosted only</span></div><p class="panel-description">Requests use the central provider gateway. Only enabled models with verified free pricing or self-hosted classification are eligible. Unknown and paid models remain blocked.</p><form class="project-ai-form" id="project-ai-form"><label for="project-ai-prompt">Prompt</label><textarea id="project-ai-prompt" name="prompt" required minlength="1" maxlength="12000" rows="4" placeholder="Describe the task for the selected model"></textarea><button class="primary-button" type="submit">Run request</button></form><p class="error-state hidden" id="project-ai-error" role="status"></p><section class="provider-card hidden" id="project-ai-result" aria-live="polite"><strong id="project-ai-model"></strong><pre id="project-ai-output"></pre><small id="project-ai-usage"></small></section></section>`;
     document.querySelector("#back-projects").addEventListener("click", () => { activeProjectId = null; void renderProjects(); });
+    document.querySelector("#project-open-chat")?.addEventListener("click", () => { activeProjectId = projectId; location.hash = "chat"; });
+    document.querySelector("#project-status-save")?.addEventListener("click", async () => {
+      const status = document.querySelector("#project-next-status")?.value;
+      if (!status) return;
+      try { await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/status`, { method: "PATCH", body: { status } }); showToast(`Project status changed to ${status}`); await renderProjectDetail(projectId); }
+      catch (error) { showToast(error.message); }
+    });
     document.querySelector("#task-create-form").addEventListener("submit", (event) => createTaskFromForm(event, projectId));
     const aiForm = document.querySelector("#project-ai-form");
     aiForm.insertAdjacentHTML("afterbegin", `<label for="project-ai-model-select">Model</label><div class="project-model-select"><span id="project-model-icon"></span><select id="project-ai-model-select" name="modelKey" required disabled><option value="">Loading eligible models…</option></select></div><small id="project-ai-model-hint" role="status">Only available models with verified free or self-hosted pricing and approved privacy are listed.</small>`);
@@ -566,8 +742,8 @@ async function loadProjectExecutionModels() {
     const models = await apiRequest("/api/v1/models");
     try { const providers = await apiRequest("/api/v1/providers"); for (const provider of providers.items) providerTypesByKey.set(provider.key, provider.providerType); } catch { /* labels fall back to neutral provider identity */ }
     if (!select.isConnected) return;
-    const eligible = models.items.filter((model) => model.availability === "AVAILABLE" && model.privacyApproved === true && model.capabilities.includes("TEXT_GENERATION") && (model.billingMode === "SELF_HOSTED" || (model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE")));
-    select.innerHTML = eligible.length ? `<option value="">Select an eligible model</option>${eligible.map((model) => `<option value="${escapeHtml(model.key)}">${escapeHtml(providerIdentity(providerTypesByKey.get(model.providerKey)).name)} · ${escapeHtml(model.displayName)} · ${escapeHtml(model.billingMode === "SELF_HOSTED" ? "Self-hosted" : "Verified free")}</option>`).join("")}` : `<option value="">No eligible model available</option>`;
+    const eligible = models.items.filter((model) => model.availability === "AVAILABLE" && model.privacyApproved === true && model.capabilities.includes("TEXT_GENERATION") && (model.billingMode === "SELF_HOSTED" || (model.offerVerified === true && model.offerExpiresAt && Date.parse(model.offerExpiresAt) > Date.now() && model.billingMode === "FREE" && model.freeTierStatus === "VERIFIED_FREE") || (model.offerVerified === true && model.offerExpiresAt && Date.parse(model.offerExpiresAt) > Date.now() && model.billingMode === "FREE_LIMITED" && model.freeTierStatus === "VERIFIED_LIMITED" && model.rateLimits && Object.keys(model.rateLimits).length > 0)));
+    select.innerHTML = eligible.length ? `<option value="">Select an eligible model</option>${eligible.map((model) => `<option value="${escapeHtml(model.key)}">${escapeHtml(providerIdentity(providerTypesByKey.get(model.providerKey)).name)} · ${escapeHtml(model.displayName)} · ${escapeHtml(model.billingMode === "SELF_HOSTED" ? "Self-hosted" : model.billingMode === "FREE_LIMITED" ? "Verified limited free" : "Verified free")}</option>`).join("")}` : `<option value="">No eligible model available</option>`;
     select.disabled = eligible.length === 0;
     runButton.disabled = true;
     hint.textContent = eligible.length ? `${eligible.length} currently available model${eligible.length === 1 ? "" : "s"} meet the free-only and privacy policy. Select one before running.` : "No model currently meets the required availability, pricing, text-generation, and privacy policy.";
@@ -631,6 +807,18 @@ async function createTaskFromForm(event, projectId) {
   catch (error) { showToast(error.message); }
 }
 
+function renderEcosystemCatalog() {
+  const groups = ecosystemCatalog.map((group) => {
+    const items = group.names.map((name) => {
+      const normalized = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const website = ecosystemWebsite(name);
+      return `<span class="ecosystem-catalog-item" data-search="${escapeHtml(normalized)}" data-kind="${escapeHtml(group.kind)}"><strong>${website ? `<a href="${website}" target="_blank" rel="noopener noreferrer">${escapeHtml(name)}</a>` : escapeHtml(name)}</strong><small>${escapeHtml(group.kind.replaceAll("_", " "))} · Catalog only · Verification pending${website ? " · Official site" : " · Destination pending verification"}</small></span>`;
+    }).join("");
+    return `<details class="ecosystem-catalog-group"><summary>${escapeHtml(group.category)} <span>${group.names.length}</span></summary><div class="ecosystem-catalog-grid">${items}</div></details>`;
+  }).join("");
+  return `<section class="panel ecosystem-catalog-panel"><div class="panel-heading"><div><div class="eyebrow">ECOSYSTEM COVERAGE</div><h2>Provider and connector catalog</h2></div><span class="policy-tag">${ecosystemCatalogUniqueCount} services · ${ecosystemCatalogItems.length} category mappings</span></div><p class="panel-description">This is the requested ecosystem inventory, not a claim that every entry already has a working connector. A connector is enabled only after protocol, authentication, model discovery, pricing, terms, region, quota, privacy and security checks pass. Unknown offers stay outside free-only agent routing.</p><label class="ecosystem-catalog-search-label" for="ecosystem-catalog-search">Search providers, gateways and clients</label><input id="ecosystem-catalog-search" type="search" placeholder="Search the ecosystem catalog…" autocomplete="off"/><p class="ecosystem-catalog-empty hidden" id="ecosystem-catalog-empty">No catalog entries match this search.</p><div class="ecosystem-catalog-groups">${groups}</div></section>`;
+}
+
 async function renderProviders() {
   renderSection("providers", t("providerTitle"), "⌘");
   const section = content.querySelector(".section-status");
@@ -642,8 +830,49 @@ async function renderProviders() {
     providerTypesByKey.clear();
     for (const provider of result.items) providerTypesByKey.set(provider.key, provider.providerType);
     if (!section.isConnected) return;
-    section.innerHTML = `<h2>${escapeHtml(result.items.length)} ${escapeHtml(t("providers"))}</h2><p>Connection tests perform provider health/model discovery only; they do not invoke model inference.</p><form class="provider-create-form hidden" id="provider-create-form"><input name="name" required minlength="2" placeholder="${escapeHtml(t("providerName"))}"/><input name="key" required pattern="[a-z0-9][a-z0-9._-]{1,99}" placeholder="${escapeHtml(t("providerKey"))}"/><select name="providerType"><option value="OPENAI_COMPATIBLE">OpenAI-compatible</option><option value="LOCAL_OPENAI_COMPATIBLE">Local OpenAI-compatible</option></select><input name="baseUrl" type="url" required placeholder="${escapeHtml(t("providerBaseUrl"))}"/><input name="apiKey" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("providerApiKey"))}"/><button class="primary-button" type="submit">${escapeHtml(t("create"))}</button></form>${result.items.length ? `<div class="provider-list">${result.items.map((provider) => `<article class="provider-card" data-provider-id="${escapeHtml(provider.id)}"><div class="provider-heading"><div class="task-row provider-title-row">${providerMark(provider.providerType, provider.displayName)}<span class="task-marker">${provider.enabled ? "●" : "○"}</span><span><strong>${escapeHtml(provider.displayName)}</strong><small>${escapeHtml(providerIdentity(provider.providerType).name)} · ${escapeHtml(provider.status)} · Pricing: ${escapeHtml(provider.billingMode || "UNKNOWN")}</small></span></div><div class="provider-actions"><button class="text-button provider-test" data-id="${escapeHtml(provider.id)}">${escapeHtml(t("testConnection"))}</button><button class="text-button provider-toggle" data-id="${escapeHtml(provider.id)}" data-enabled="${provider.enabled}">${escapeHtml(provider.enabled ? t("disable") : t("enable"))}</button></div></div><p class="provider-error hidden" id="provider-error-${escapeHtml(provider.id)}"></p><details><summary>Edit connection settings and credentials</summary><form class="provider-create-form provider-edit-form" data-id="${escapeHtml(provider.id)}"><label>Display name<input name="name" required value="${escapeHtml(provider.displayName)}"/></label><label>Endpoint URL<input name="baseUrl" type="url" required value="${escapeHtml(provider.baseUrl)}"/></label><label>Connection billing classification<select name="billingMode">${["UNKNOWN", "SELF_HOSTED", "FREE", "FREE_LIMITED", "FREE_TRIAL", "PAY_PER_TOKEN", "PAY_PER_REQUEST", "SUBSCRIPTION"].map((value) => `<option value="${value}" ${provider.billingMode === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>Free tier verification<select name="freeTierStatus">${["UNKNOWN", "VERIFIED_FREE", "VERIFIED_LIMITED", "TRIAL", "PAID"].map((value) => `<option value="${value}" ${provider.freeTierStatus === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>Rotate API key<input name="apiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep current key"/></label><button class="primary-button" type="submit">Save connection settings</button></form></details><details><summary>${escapeHtml(t("models"))}</summary><div class="provider-model-list" id="provider-models-${escapeHtml(provider.id)}"><button class="text-button provider-load-models" data-id="${escapeHtml(provider.id)}">${escapeHtml(t("loadModels"))}</button></div></details><details><summary>${escapeHtml(t("addModelMetadata"))}</summary><form class="provider-create-form model-config-form" data-provider-id="${escapeHtml(provider.id)}"><input name="modelId" required placeholder="${escapeHtml(t("modelId"))}"/><input name="displayName" required placeholder="${escapeHtml(t("modelTitle"))}"/><input name="capabilities" placeholder="${escapeHtml(t("capabilitiesCsv"))}"/><select name="billingMode">${["UNKNOWN", "SELF_HOSTED", "FREE", "FREE_LIMITED", "FREE_TRIAL", "CREDITS", "PAY_PER_TOKEN", "PAY_PER_REQUEST", "SUBSCRIPTION"].map((value) => `<option value="${value}">${value}</option>`).join("")}</select><select name="freeTierStatus">${["UNKNOWN", "VERIFIED_FREE", "VERIFIED_LIMITED", "TRIAL", "PAID"].map((value) => `<option value="${value}">${value}</option>`).join("")}</select><input name="inputPricePerMillion" type="number" min="0" step="any" placeholder="${escapeHtml(t("inputPrice"))}"/><input name="outputPricePerMillion" type="number" min="0" step="any" placeholder="${escapeHtml(t("outputPrice"))}"/><input name="contextWindow" type="number" min="1" placeholder="${escapeHtml(t("contextWindow"))}"/><input name="maxOutputTokens" type="number" min="1" placeholder="${escapeHtml(t("maxOutputTokens"))}"/><input name="officialDocumentationUrl" type="url" placeholder="${escapeHtml(t("documentationUrl"))}"/><button class="primary-button" type="submit">${escapeHtml(t("saveModel"))}</button></form></details></article>`).join("")}</div>` : `<div class="empty-illustration">⌘</div><h2>${escapeHtml(t("noData"))}</h2><p>${escapeHtml(t("emptyText"))}</p>`}`;
+    section.innerHTML = `<h2>${escapeHtml(result.items.length)} ${escapeHtml(t("providers"))}</h2><p>Connection tests perform provider health/model discovery only; they do not invoke model inference.</p><form class="provider-create-form hidden" id="provider-create-form"><input name="name" required minlength="2" placeholder="${escapeHtml(t("providerName"))}"/><input name="key" required pattern="[a-z0-9][a-z0-9._-]{1,99}" placeholder="${escapeHtml(t("providerKey"))}"/><select name="providerType"><option value="OPENAI_COMPATIBLE">OpenAI-compatible</option><option value="LOCAL_OPENAI_COMPATIBLE">Local OpenAI-compatible</option></select><input name="baseUrl" type="url" required placeholder="${escapeHtml(t("providerBaseUrl"))}"/><input name="apiKey" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("providerApiKey"))}"/><button class="primary-button" type="submit">${escapeHtml(t("create"))}</button></form>${result.items.length ? `<div class="provider-list">${result.items.map((provider) => `<article class="provider-card" data-provider-id="${escapeHtml(provider.id)}"><div class="provider-heading"><div class="task-row provider-title-row">${providerMark(provider.providerType, provider.displayName)}<span class="task-marker">${provider.enabled ? "●" : "○"}</span><span><strong>${escapeHtml(provider.displayName)}</strong><small>${escapeHtml(providerIdentity(provider.providerType).name)} · ${escapeHtml(provider.status)} · Pricing: ${escapeHtml(provider.billingMode || "UNKNOWN")}</small></span></div><div class="provider-actions"><button class="text-button provider-test" data-id="${escapeHtml(provider.id)}">${escapeHtml(t("testConnection"))}</button><button class="text-button provider-toggle" data-id="${escapeHtml(provider.id)}" data-enabled="${provider.enabled}">${escapeHtml(provider.enabled ? t("disable") : t("enable"))}</button></div></div><p class="provider-error hidden" id="provider-error-${escapeHtml(provider.id)}"></p><details><summary>Edit connection settings and credentials</summary><form class="provider-create-form provider-edit-form" data-id="${escapeHtml(provider.id)}"><label>Display name<input name="name" required value="${escapeHtml(provider.displayName)}"/></label><label>Endpoint URL<input name="baseUrl" type="url" required value="${escapeHtml(provider.baseUrl)}"/></label><label>Connection billing classification<select name="billingMode">${["UNKNOWN", "SELF_HOSTED", "FREE", "FREE_LIMITED", "FREE_TRIAL", "PAY_PER_TOKEN", "PAY_PER_REQUEST", "SUBSCRIPTION"].map((value) => `<option value="${value}" ${provider.billingMode === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>Free tier verification<select name="freeTierStatus">${["UNKNOWN", "VERIFIED_FREE", "VERIFIED_LIMITED", "TRIAL", "PAID"].map((value) => `<option value="${value}" ${provider.freeTierStatus === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>Rotate API key<input name="apiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep current key"/></label><button class="primary-button" type="submit">Save connection settings</button></form></details><details><summary>Quota ledger</summary><button class="text-button provider-load-quota" data-id="${escapeHtml(provider.id)}">Load quota usage</button><div class="provider-quota-ledger" id="provider-quota-${escapeHtml(provider.id)}"></div></details><details><summary>${escapeHtml(t("models"))}</summary><div class="provider-model-list" id="provider-models-${escapeHtml(provider.id)}"><button class="text-button provider-load-models" data-id="${escapeHtml(provider.id)}">${escapeHtml(t("loadModels"))}</button></div></details><details><summary>${escapeHtml(t("addModelMetadata"))}</summary><form class="provider-create-form model-config-form" data-provider-id="${escapeHtml(provider.id)}"><input name="modelId" required placeholder="${escapeHtml(t("modelId"))}"/><input name="displayName" required placeholder="${escapeHtml(t("modelTitle"))}"/><input name="capabilities" placeholder="${escapeHtml(t("capabilitiesCsv"))}"/><select name="billingMode">${["UNKNOWN", "SELF_HOSTED", "FREE", "FREE_LIMITED", "FREE_TRIAL", "CREDITS", "PAY_PER_TOKEN", "PAY_PER_REQUEST", "SUBSCRIPTION"].map((value) => `<option value="${value}">${value}</option>`).join("")}</select><select name="freeTierStatus">${["UNKNOWN", "VERIFIED_FREE", "VERIFIED_LIMITED", "TRIAL", "PAID"].map((value) => `<option value="${value}">${value}</option>`).join("")}</select><input name="inputPricePerMillion" type="number" min="0" step="any" placeholder="${escapeHtml(t("inputPrice"))}"/><input name="outputPricePerMillion" type="number" min="0" step="any" placeholder="${escapeHtml(t("outputPrice"))}"/><input name="contextWindow" type="number" min="1" placeholder="${escapeHtml(t("contextWindow"))}"/><input name="maxOutputTokens" type="number" min="1" placeholder="${escapeHtml(t("maxOutputTokens"))}"/><input name="officialDocumentationUrl" type="url" placeholder="${escapeHtml(t("documentationUrl"))}"/><button class="primary-button" type="submit">${escapeHtml(t("saveModel"))}</button></form></details></article>`).join("")}</div>` : `<div class="empty-illustration">⌘</div><h2>${escapeHtml(t("noData"))}</h2><p>${escapeHtml(t("emptyText"))}</p>`}${renderEcosystemCatalog()}`;
+    for (const provider of result.items) {
+      const form = section.querySelector(`.provider-edit-form[data-id="${CSS.escape(provider.id)}"]`);
+      if (!form) continue;
+      const label = document.createElement("label");
+      label.textContent = "Provider-wide quota limits (JSON)";
+      const field = document.createElement("textarea");
+      field.name = "rateLimits";
+      field.rows = 4;
+      field.spellcheck = false;
+      field.value = JSON.stringify(provider.metadata?.rateLimits ?? {}, null, 2);
+      field.setAttribute("aria-label", "Provider-wide request and token limits in JSON");
+      label.append(field);
+      form.querySelector('button[type="submit"]')?.before(label);
+    }
+    const catalogSearch = document.querySelector("#ecosystem-catalog-search");
+    catalogSearch?.addEventListener("input", () => {
+      const query = catalogSearch.value.trim().toLowerCase();
+      let visible = 0;
+      section.querySelectorAll(".ecosystem-catalog-item").forEach((item) => {
+        const matches = !query || item.dataset.search.includes(query) || item.dataset.kind.toLowerCase().includes(query);
+        item.classList.toggle("hidden", !matches);
+        if (matches) visible += 1;
+      });
+      section.querySelectorAll(".ecosystem-catalog-group").forEach((group) => {
+        const count = group.querySelectorAll(".ecosystem-catalog-item:not(.hidden)").length;
+        group.classList.toggle("hidden", count === 0);
+        if (query && count) group.open = true;
+        if (!query) group.open = false;
+      });
+      document.querySelector("#ecosystem-catalog-empty")?.classList.toggle("hidden", visible !== 0);
+    });
     const providerForm = document.querySelector("#provider-create-form");
+    const createQuotaLabel = document.createElement("label");
+    createQuotaLabel.textContent = "Provider-wide quota limits (JSON)";
+    const createQuotaField = document.createElement("textarea");
+    createQuotaField.name = "rateLimits";
+    createQuotaField.rows = 4;
+    createQuotaField.spellcheck = false;
+    createQuotaField.value = "{}";
+    createQuotaField.setAttribute("aria-label", "Provider-wide request and token limits in JSON");
+    createQuotaLabel.append(createQuotaField);
+    providerForm.querySelector('button[type="submit"]')?.before(createQuotaLabel);
     const connectorSelect = providerForm.querySelector("select[name=providerType]");
     for (const [name, label] of [["name", "Provider display name"], ["key", "Provider key"], ["baseUrl", "Provider endpoint URL"], ["apiKey", "Provider API key"], ["billingMode", "Provider pricing classification"], ["freeTierStatus", "Provider free-tier verification"]]) providerForm.elements[name]?.setAttribute("aria-label", label);
     connectorSelect.setAttribute("aria-label", "Provider connector type");
@@ -710,12 +939,33 @@ async function renderProviders() {
     section.querySelectorAll(".provider-edit-form").forEach((form) => form.addEventListener("submit", saveProviderSettings));
     section.querySelectorAll(".model-config-form").forEach((form) => {
       form.querySelector("button[type=submit]")?.insertAdjacentHTML("beforebegin", `<label><input name="privacyApproved" type="checkbox"/>${escapeHtml(t("privacyReviewed"))}</label>`);
-      for (const field of form.querySelectorAll("input,select")) if (field.name && field.name !== "privacyApproved") field.setAttribute("aria-label", field.placeholder || field.name);
+      const offerLabel = document.createElement("label");
+      offerLabel.textContent = "Verified model offer metadata (JSON; official evidence required)";
+      const offerField = document.createElement("textarea");
+      offerField.name = "ecosystem";
+      offerField.rows = 9;
+      offerField.spellcheck = false;
+      offerField.placeholder = '{"schemaVersion":1,"billingClass":"FREE_LIMITED","verificationState":"VERIFIED","accountRequirements":["FREE_ACCOUNT"],"regions":["global"],"limits":{"requestsPerMinute":10,"tokensPerMinute":10000},"quotaWindows":[],"capabilities":["TEXT_GENERATION"],"privacy":{"trainingUse":"UNKNOWN","retention":"UNKNOWN"},"evidence":[{"kind":"RATE_LIMITS","url":"https://provider.example/docs","source":"OFFICIAL_PROVIDER","capturedAt":"2026-12-03T00:00:00.000Z"}],"verifiedAt":"2026-12-03T00:00:00.000Z","expiresAt":"2027-01-03T00:00:00.000Z","provenance":{"sourceKind":"DIRECT_PROVIDER","sourceId":"provider-key"}}';
+      offerLabel.append(offerField);
+      form.querySelector('button[type="submit"]')?.before(offerLabel);
+      for (const field of form.querySelectorAll("input,select,textarea")) if (field.name && field.name !== "privacyApproved") field.setAttribute("aria-label", field.placeholder || field.name);
       form.addEventListener("submit", saveModelMetadata);
     });
     section.querySelectorAll(".provider-test").forEach((button) => button.addEventListener("click", () => testProviderConnection(button.dataset.id)));
     section.querySelectorAll(".provider-toggle").forEach((button) => button.addEventListener("click", () => toggleProvider(button.dataset.id, button.dataset.enabled === "true")));
     section.querySelectorAll(".provider-load-models").forEach((button) => button.addEventListener("click", () => loadProviderModels(button.dataset.id)));
+    section.querySelectorAll(".provider-load-quota").forEach((button) => button.addEventListener("click", async () => {
+      const holder = document.querySelector("#provider-quota-" + CSS.escape(button.dataset.id));
+      if (!holder) return;
+      button.disabled = true;
+      try {
+        const result = await apiRequest("/api/v1/providers/" + encodeURIComponent(button.dataset.id) + "/quota-ledger");
+        const windowsMarkup = result.items.length ? result.items.map((item) => `<article class="quota-ledger-row"><strong>${escapeHtml(item.scopeKey)} · ${escapeHtml(item.windowKind)}</strong><small>Key ${escapeHtml(item.credentialFingerprint)} · Model ${escapeHtml(item.providerModelId || "provider-wide")}</small><small>Requests: ${item.requestsConsumed} used + ${item.requestsReserved} reserved / ${item.requestLimit ?? "unlimited"}</small><small>Tokens: ${item.tokensConsumed} used + ${item.tokensReserved} reserved / ${item.tokenLimit ?? "unlimited"}</small><small>Window ends ${escapeHtml(new Date(item.windowEnd).toLocaleString())}</small></article>`).join("") : "<p>No quota windows recorded yet.</p>";
+        const reservationsMarkup = result.reservations?.length ? `<h4>Recent reservations</h4>${result.reservations.map((item) => `<article class="quota-ledger-row"><strong>${escapeHtml(item.status)} · ${escapeHtml(item.usageMeasurement || "PENDING")}</strong><small>Key ${escapeHtml(item.credentialFingerprint)} · Model ${escapeHtml(item.providerModelId)}</small><small>User ${escapeHtml(item.requestingUserId || "—")} · Agent ${escapeHtml(item.agentId || "—")}</small><small>Reserved ${item.reservedTokens} tokens · Settled ${item.actualTokens} tokens</small><small>${escapeHtml(new Date(item.createdAt).toLocaleString())}</small></article>`).join("")}` : "";
+        holder.innerHTML = windowsMarkup + reservationsMarkup;
+      } catch (error) { holder.textContent = error.message; }
+      finally { button.disabled = false; }
+    }));
   } catch (error) { if (section.isConnected) section.insertAdjacentHTML("beforeend", `<p class="error-state">${escapeHtml(error.message)}</p>`); }
 }
 
@@ -745,7 +995,8 @@ async function saveProviderSettings(event) {
   const form = event.currentTarget;
   const values = Object.fromEntries(new FormData(form));
   try {
-    await apiRequest(`/api/v1/providers/${encodeURIComponent(form.dataset.id)}`, { method: "PATCH", body: { name: values.name, baseUrl: values.baseUrl, billingMode: values.billingMode, freeTierStatus: values.freeTierStatus } });
+    const rateLimits = parseQuotaLimits(values.rateLimits);
+    await apiRequest(`/api/v1/providers/${encodeURIComponent(form.dataset.id)}`, { method: "PATCH", body: { name: values.name, baseUrl: values.baseUrl, billingMode: values.billingMode, freeTierStatus: values.freeTierStatus, metadata: { rateLimits } } });
     if (values.apiKey) await apiRequest(`/api/v1/providers/${encodeURIComponent(form.dataset.id)}/rotate-key`, { method: "POST", body: { apiKey: values.apiKey } });
     showToast("Provider settings saved. Credentials remain server-side.");
     await renderProviders();
@@ -839,16 +1090,32 @@ async function saveModelMetadata(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const values = Object.fromEntries(new FormData(form));
-  const body = { modelId: values.modelId, displayName: values.displayName, capabilities: values.capabilities.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean), billingMode: values.billingMode, freeTierStatus: values.freeTierStatus, privacyApproved: values.privacyApproved === "on", ...(values.inputPricePerMillion ? { inputPricePerMillion: Number(values.inputPricePerMillion) } : {}), ...(values.outputPricePerMillion ? { outputPricePerMillion: Number(values.outputPricePerMillion) } : {}), ...(values.contextWindow ? { contextWindow: Number(values.contextWindow) } : {}), ...(values.maxOutputTokens ? { maxOutputTokens: Number(values.maxOutputTokens) } : {}), ...(values.officialDocumentationUrl ? { officialDocumentationUrl: values.officialDocumentationUrl } : {}) };
+  let ecosystem;
+  if (values.ecosystem?.trim()) {
+    try { ecosystem = JSON.parse(values.ecosystem); } catch { showToast("Model offer metadata must be valid JSON."); return; }
+    if (!ecosystem || typeof ecosystem !== "object" || Array.isArray(ecosystem)) { showToast("Model offer metadata must be a JSON object."); return; }
+  }
+  const body = { modelId: values.modelId, displayName: values.displayName, capabilities: values.capabilities.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean), billingMode: values.billingMode, freeTierStatus: values.freeTierStatus, privacyApproved: values.privacyApproved === "on", ...(ecosystem ? { ecosystem } : {}), ...(values.inputPricePerMillion ? { inputPricePerMillion: Number(values.inputPricePerMillion) } : {}), ...(values.outputPricePerMillion ? { outputPricePerMillion: Number(values.outputPricePerMillion) } : {}), ...(values.contextWindow ? { contextWindow: Number(values.contextWindow) } : {}), ...(values.maxOutputTokens ? { maxOutputTokens: Number(values.maxOutputTokens) } : {}), ...(values.officialDocumentationUrl ? { officialDocumentationUrl: values.officialDocumentationUrl } : {}) };
   try { await apiRequest(`/api/v1/providers/${encodeURIComponent(form.dataset.providerId)}/models`, { method: "POST", body }); showToast(t("modelMetadataSaved")); form.reset(); }
   catch (error) { showToast(error.message); }
+}
+
+function parseQuotaLimits(raw) {
+  let value;
+  try { value = JSON.parse(raw || "{}"); } catch { throw new Error("Provider quota limits must be valid JSON."); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Provider quota limits must be a JSON object.");
+  const allowed = new Set(["requestsPerMinute", "tokensPerMinute", "requestsPerDay", "tokensPerDay", "requestsPerMonth", "tokensPerMonth", "inputTokensPerMinute", "outputTokensPerMinute"]);
+  for (const [key, amount] of Object.entries(value)) {
+    if (!allowed.has(key) || !Number.isSafeInteger(amount) || amount <= 0) throw new Error("Quota limits must use supported names and positive integer values.");
+  }
+  return value;
 }
 
 async function createProviderFromForm(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const body = Object.fromEntries(new FormData(form));
-  body.timeoutMs = 15000; body.maxRetries = 1; body.authenticationType = body.apiKey ? "BEARER" : "NONE"; body.billingMode ||= "UNKNOWN"; body.freeTierStatus ||= "UNKNOWN"; body.customHeaders = {}; body.metadata = {}; body.pricingMetadata = {}; body.privacyMetadata = {};
+  body.timeoutMs = 15000; body.maxRetries = 1; body.authenticationType = body.apiKey ? "BEARER" : "NONE"; body.billingMode ||= "UNKNOWN"; body.freeTierStatus ||= "UNKNOWN"; body.customHeaders = {}; body.metadata = { rateLimits: parseQuotaLimits(body.rateLimits) }; delete body.rateLimits; body.pricingMetadata = {}; body.privacyMetadata = {};
   try { await apiRequest("/api/v1/providers", { method: "POST", body }); showToast(t("providerSaved")); await renderProviders(); }
   catch (error) { showToast(error.message); }
 }

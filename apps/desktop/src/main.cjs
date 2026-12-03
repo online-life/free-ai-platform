@@ -1,25 +1,56 @@
 "use strict";
 
 const { app, BrowserWindow, ipcMain, shell } = require("electron");
+const { createHash } = require("node:crypto");
+const { createReadStream } = require("node:fs");
 const { spawn } = require("node:child_process");
 const { promisify } = require("node:util");
 const { execFile } = require("node:child_process");
 const execFileAsync = promisify(execFile);
+const DESKTOP_VERSION = app.getVersion();
+const CLI_PACKAGE = "free-online-ai-platform";
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { access, mkdir } = require("node:fs/promises");
+const { access, mkdir, mkdtemp, readFile, rename, rm } = require("node:fs/promises");
 
 let serviceOrigin = null;
 let mainWindow;
-let cliCommand = process.platform === "win32" ? "free-ai.cmd" : "free-ai";
+let cliCommand = process.platform === "win32" ? null : "free-ai";
 let operation = null;
+
+function platformHome() {
+  return path.join(app.getPath("userData"), "platform");
+}
+
+function desktopChildEnvironment() {
+  const allowed = [
+    "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH",
+    "SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "TEMP", "TMP", "TMPDIR",
+    "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+  ];
+  const env = {};
+  for (const key of allowed) {
+    if (typeof process.env[key] === "string") env[key] = process.env[key];
+  }
+  return {
+    ...env,
+    CI: "1",
+    FREE_AI_HOME: platformHome(),
+    FREE_AI_NODE_PATH: process.env.FREE_AI_NODE_PATH || "",
+    FREE_AI_PNPM_PATH: path.join(process.resourcesPath, "pnpm", "bin", "pnpm.cjs"),
+  };
+}
 
 function runCli(args, timeout = 15 * 60 * 1000) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cliCommand, args, {
-      shell: process.platform === "win32",
+    const isJsEntry = typeof cliCommand === "string" && cliCommand.endsWith(".js");
+    const executable = isJsEntry ? (process.env.FREE_AI_NODE_PATH || process.execPath) : cliCommand;
+    const executableArgs = isJsEntry ? [cliCommand, ...args] : args;
+    if (!executable) return reject(new Error("The bundled free-ai CLI entry point is unavailable. Repair the desktop installation."));
+    const child = spawn(executable, executableArgs, {
+      shell: false,
       windowsHide: true,
-      env: { ...process.env, CI: "1" },
+      env: desktopChildEnvironment(),
       stdio: ["ignore", "pipe", "pipe"]
     });
     let stdout = "";
@@ -36,54 +67,99 @@ function runCli(args, timeout = 15 * 60 * 1000) {
   });
 }
 
-async function npmAvailable() {
-  try {
-    const command = process.platform === "win32" ? "npm.cmd" : "npm";
-    const [nodeVersion, npmVersion] = await Promise.all([
-      execFileAsync(process.platform === "win32" ? "node.exe" : "node", ["--version"], { windowsHide: true }),
-      execFileAsync(command, ["--version"], { windowsHide: true })
-    ]);
-    const nodeMajor = Number(nodeVersion.stdout.trim().replace(/^v/, "").split(".")[0]);
-    return nodeMajor >= 22 && /^[0-9]+[.]/.test(npmVersion.stdout.trim());
-  } catch { return false; }
-}
-
 async function findCli() {
+  const bundledCli = path.join(process.resourcesPath, "cli", "bin", "free-ai.js");
+  try { await access(bundledCli); cliCommand = bundledCli; return bundledCli; } catch {}
   const userPrefix = path.join(app.getPath("userData"), "npm-global");
-  const userCli = process.platform === "win32" ? path.join(userPrefix, "free-ai.cmd") : path.join(userPrefix, "bin", "free-ai");
-  try { await access(userCli); cliCommand = userCli; return userCli; } catch {}
+  const userCli = process.platform === "win32"
+    ? path.join(userPrefix, "node_modules", CLI_PACKAGE, "bin", "free-ai.js")
+    : path.join(userPrefix, "lib", "node_modules", CLI_PACKAGE, "bin", "free-ai.js");
+  try {
+    await access(userCli);
+    cliCommand = userCli;
+    return userCli;
+  } catch {}
+  if (process.platform === "win32") {
+    throw new Error("The bundled free-ai CLI is missing from this desktop installation.");
+  }
   if (process.env.FREE_AI_CLI_PATH) {
     cliCommand = process.env.FREE_AI_CLI_PATH;
     return cliCommand;
   }
-  const candidates = process.platform === "win32"
-    ? [["where.exe", ["free-ai.cmd"]], ["where.exe", ["free-ai"]]]
-    : [["which", ["free-ai"]]];
-  for (const [command, args] of candidates) {
-    try {
-      const result = await execFileAsync(command, args, { windowsHide: true });
-      const found = result.stdout.trim().split(/\r?\n/)[0];
-      if (found) { cliCommand = found; return found; }
-    } catch { /* try next command name */ }
-  }
+  try {
+    const result = await execFileAsync("which", ["free-ai"], { windowsHide: true });
+    const found = result.stdout.trim().split(/\r?\n/)[0];
+    if (found) { cliCommand = found; return found; }
+  } catch {}
   throw new Error("The free-ai CLI is not installed.");
 }
 
+async function ensureNodeRuntime() {
+  const runtimeName = "node-" + process.platform + "-" + process.arch;
+  const runtimeRoot = path.join(process.resourcesPath, "node-runtime", runtimeName);
+  const binDirectory = process.platform === "win32" ? runtimeRoot : path.join(runtimeRoot, "bin");
+  const nodePath = path.join(binDirectory, process.platform === "win32" ? "node.exe" : "node");
+  await access(nodePath);
+  const version = (await execFileAsync(nodePath, ["--version"], { windowsHide: true })).stdout.trim();
+  const major = Number(version.replace(/^v/, "").split(".")[0]);
+  if (!Number.isInteger(major) || major < 22) throw new Error("The bundled Node.js runtime must be version 22 or newer.");
+  process.env.FREE_AI_NODE_PATH = nodePath;
+  const pathEntries = (process.env.PATH || "").split(path.delimiter);
+  if (!pathEntries.includes(binDirectory)) process.env.PATH = binDirectory + path.delimiter + (process.env.PATH || "");
+  const libraryDirectory = path.join(runtimeRoot, "lib");
+  if (process.platform === "linux") process.env.LD_LIBRARY_PATH = libraryDirectory + path.delimiter + (process.env.LD_LIBRARY_PATH || "");
+  if (process.platform === "darwin") {
+    process.env.DYLD_LIBRARY_PATH = libraryDirectory + path.delimiter + (process.env.DYLD_LIBRARY_PATH || "");
+    process.env.DYLD_FALLBACK_LIBRARY_PATH = libraryDirectory + path.delimiter + (process.env.DYLD_FALLBACK_LIBRARY_PATH || "");
+  }
+  return nodePath;
+}
+
 async function ensureCli() {
-  try { await findCli(); return; } catch {}
-  if (!(await npmAvailable())) throw new Error("Install Node.js 22 or newer (npm is included), then reopen this desktop application.");
-  const command = process.platform === "win32" ? "npm.cmd" : "npm";
-  const userPrefix = path.join(app.getPath("userData"), "npm-global");
-  const binaryDirectory = process.platform === "win32" ? userPrefix : path.join(userPrefix, "bin");
-  const installEnv = { ...process.env, npm_config_prefix: userPrefix, PATH: binaryDirectory + path.delimiter + process.env.PATH };
-  await new Promise((resolve, reject) => {
-    const child = spawn(command, ["install", "--global", "free-online-ai-platform"], {
-      shell: process.platform === "win32", windowsHide: true, stdio: "inherit", env: installEnv
-    });
-    child.once("error", reject);
-    child.once("close", code => code === 0 ? resolve() : reject(new Error("Could not install the free-ai command from npm. Check network access and npm registry permissions.")));
-  });
+  await ensureNodeRuntime();
   await findCli();
+}
+
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(file);
+    stream.on("data", chunk => hash.update(chunk));
+    stream.once("error", reject);
+    stream.once("end", () => resolve(hash.digest("hex")));
+  });
+}
+
+async function unpackBundledSource() {
+  const root = platformHome();
+  try { await access(path.join(root, "package.json")); return root; } catch {}
+  const archiveName = "free-online-ai-platform-" + DESKTOP_VERSION + ".tar.gz";
+  const archive = path.join(process.resourcesPath, "platform-source.tar.gz");
+  const checksumFile = path.join(process.resourcesPath, "platform-source.sha256");
+  const manifestFile = path.join(process.resourcesPath, "platform-source.manifest.json");
+  await access(archive); await access(checksumFile); await access(manifestFile);
+  const expected = (await readFile(checksumFile, "utf8")).trim().split(/\s+/)[0].toLowerCase();
+  const actual = await sha256File(archive);
+  if (!/^[a-f0-9]{64}$/.test(expected) || actual !== expected) throw new Error("Bundled source archive SHA-256 verification failed.");
+  const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
+  if (manifest.schemaVersion !== 1 || manifest.product !== "Free Online AI Platform" || manifest.package !== CLI_PACKAGE || manifest.repository !== "online-life/free-online-ai-platform" || manifest.version !== DESKTOP_VERSION || manifest.archive !== archiveName || manifest.sha256 !== actual || !/^[a-f0-9]{40}$/i.test(manifest.commit || "")) throw new Error("Bundled source manifest does not match this desktop release.");
+  const listing = await execFileAsync("tar", ["-tzf", archive], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
+  for (const entry of listing.stdout.split(/\r?\n/).filter(Boolean)) {
+    const normalized = entry.replace(/^\.\//, "");
+    if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized) || normalized.split("/").includes("..")) throw new Error("Bundled source archive contains an unsafe path.");
+  }
+  const verbose = await execFileAsync("tar", ["-tvzf", archive], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
+  for (const line of verbose.stdout.split(/\r?\n/).filter(Boolean)) if (!["-", "d"].includes(line[0])) throw new Error("Bundled source archive contains a link or special file.");
+  await mkdir(path.dirname(root), { recursive: true, mode: 0o700 });
+  try { await access(root); throw new Error("An incomplete platform directory already exists; refusing to overwrite it."); } catch (error) { if (error && error.code !== "ENOENT") throw error; }
+  const stage = await mkdtemp(path.join(path.dirname(root), ".free-ai-platform-stage-"));
+  try {
+    await execFileAsync("tar", ["-xzf", archive, "-C", stage], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
+    const workspace = JSON.parse(await readFile(path.join(stage, "package.json"), "utf8"));
+    if (workspace.name !== "free-online-ai-platform-workspace" || workspace.version !== DESKTOP_VERSION) throw new Error("Bundled source workspace identity or version is invalid.");
+    await rename(stage, root);
+    return root;
+  } catch (error) { await rm(stage, { recursive: true, force: true }); throw error; }
 }
 
 async function health(url) {
@@ -144,11 +220,17 @@ function createWindow() {
 }
 
 ipcMain.handle("platform:status", async () => {
-  const cli = Boolean(await findCli().catch(() => null));
+  const runtime = await ensureNodeRuntime().then(() => true).catch(() => false);
+  const cli = runtime && Boolean(await findCli().catch(() => null));
   const urls = cli ? await getServiceUrls().catch(() => null) : null;
+  const installed = await Promise.all([
+    access(path.join(platformHome(), "apps", "api", "dist", "apps", "api", "src", "main.js")),
+    access(path.join(platformHome(), "apps", "web", "dist", "index.html")),
+    access(path.join(platformHome(), "node_modules", ".modules.yaml")),
+  ]).then(() => true).catch(() => false);
+  const sourceAvailable = await access(path.join(process.resourcesPath, "platform-source.tar.gz")).then(() => true).catch(() => false);
   return {
-    cli,
-    bootstrapAvailable: await npmAvailable(),
+    cli, installed, bootstrapAvailable: cli && sourceAvailable,
     web: urls ? await health(urls.web + "/health") : false,
     api: urls ? await health(urls.api + "/api/v1/health") : false,
     platform: process.platform, arch: process.arch
@@ -159,10 +241,15 @@ ipcMain.handle("platform:install-and-start", async () => {
   if (operation) throw new Error("Another platform operation is already running.");
   operation = (async () => {
     await ensureCli();
-    await runCli(["install", "--no-start"]);
+    await unpackBundledSource();
+    await runCli(["install", "--no-start"], 45 * 60 * 1000);
+    const envFile = await readFile(path.join(platformHome(), ".env"), "utf8");
+    const databaseValue = envFile.match(/^DATABASE_URL=(.*)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") || "";
+    const databaseConfigured = /^postgres(?:ql)?:\/\//i.test(databaseValue);
+    if (!databaseConfigured) return { ok: true, needsDatabase: true };
     await runCli(["start"]);
     await waitForPlatform();
-    return { ok: true };
+    return { ok: true, needsDatabase: false };
   })();
   try { return await operation; } finally { operation = null; }
 });
@@ -170,6 +257,7 @@ ipcMain.handle("platform:install-and-start", async () => {
 ipcMain.handle("platform:start", async () => {
   if (operation) throw new Error("Another platform operation is already running.");
   operation = (async () => {
+    await ensureNodeRuntime();
     await findCli();
     await runCli(["start"]);
     await waitForPlatform();
@@ -178,9 +266,19 @@ ipcMain.handle("platform:start", async () => {
   try { return await operation; } finally { operation = null; }
 });
 
-ipcMain.handle("platform:stop", async () => { await findCli(); return runCli(["stop"], 120000); });
-ipcMain.handle("platform:diagnostics", async () => { await findCli(); return runCli(["doctor"], 120000); });
+ipcMain.handle("platform:stop", async () => { await ensureNodeRuntime(); await findCli(); return runCli(["stop"], 120000); });
+ipcMain.handle("platform:diagnostics", async () => { await ensureNodeRuntime(); await findCli(); return runCli(["doctor"], 120000); });
+ipcMain.handle("platform:open-config", async () => {
+  await ensureNodeRuntime();
+  await findCli();
+  const configPath = (await runCli(["config-path"], 30000)).stdout.trim();
+  if (!configPath || !path.isAbsolute(configPath)) throw new Error("The CLI returned an invalid configuration path.");
+  const result = await shell.openPath(configPath);
+  if (result) throw new Error(result);
+  return { ok: true };
+});
 ipcMain.handle("platform:open-web", async () => {
+  await ensureNodeRuntime();
   await findCli();
   const urls = await getServiceUrls();
   if (!(await health(urls.web + "/health"))) throw new Error("The local web console is not running. Start the platform first.");

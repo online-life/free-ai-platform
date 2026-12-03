@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/Release-Pre--release-orange" alt="Pre-release">
 </p>
 
-> **PRE-RELEASE — NOT PRODUCTION-CERTIFIED.** The current source contains an API, web console, PostgreSQL persistence, provider gateway foundations, a constrained agent/workflow engine, Linux-only execution Runtime, Docker Compose source-evaluation setup scripts and an unpublished npm CLI. An initial Electron desktop shell and cross-platform packaging workflow are now present; installers remain unsigned and are not yet production-certified. No stable release has been published. See [current release status](docs/STATUS.md).
+> **PRE-RELEASE — NOT PRODUCTION-CERTIFIED.** The current source contains an API, web console, PostgreSQL persistence, provider gateway foundations, a constrained agent/workflow engine, Linux-only execution Runtime, native Node.js service processes and an unpublished npm CLI. An initial Electron desktop shell and cross-platform packaging workflow are now present; installers remain unsigned and are not yet production-certified. No stable release has been published. See [current release status](docs/STATUS.md).
 
 ## Product identity
 
@@ -46,7 +46,7 @@ It is designed to connect provider APIs and compatible AI gateways through contr
 | Runtime | Paired worker foundations, Linux workspace operations and explicitly approved Bubblewrap process execution |
 | Persistence | PostgreSQL and Prisma migrations |
 | Web | Responsive web console and public site |
-| Installation | Linux/macOS Bash and Windows PowerShell source-evaluation setup scripts for Docker Compose; stable npm installer is pending publication |
+| Installation | native per-user Node.js process management through the CLI; stable npm installer is pending publication |
 | npm | Source CLI exists; npm publication and clean-host install verification are pending |
 | Desktop | Electron shell and Windows NSIS/macOS DMG+ZIP/Linux AppImage+DEB+RPM build targets; unsigned and awaiting clean-machine validation |
 
@@ -54,7 +54,7 @@ See [architecture](docs/ARCHITECTURE.md), [current status](docs/STATUS.md), and 
 
 ## Provider ecosystem
 
-Current presets include OpenRouter, Groq, DeepSeek, Cerebras, Mistral, Fireworks, NVIDIA NIM, xAI/Grok, Google AI Studio, Cloudflare Workers AI, FreeLLMAPI, OmniRoute, LiteLLM, Bifrost, Ollama, LM Studio, vLLM and SGLang. See [provider presets and gateway connectors](docs/integrations/PROVIDER-PRESETS.md). Most cloud providers currently use the generic OpenAI-compatible adapter; this is not a complete native integration for every provider.
+The searchable ecosystem inventory includes coding-agent clients, hosted aggregators, self-hosted gateways, direct providers, inference providers, cloud AI platforms, local model servers, multimodal APIs and API-management gateways. The application inventory is maintained in `apps/web/src/provider-ecosystem-catalog.js`; see [provider ecosystem and connector coverage](docs/integrations/PROVIDER-PRESETS.md). Executable presets remain a smaller verified subset. Most cloud providers currently use the generic OpenAI-compatible adapter; this is not a complete native integration for every provider.
 
 The platform must classify every model offer independently as permanent free, limited free, trial, paid, self-hosted or unknown. Unknown pricing is never treated as free. Quotas, rate limits, regional access, terms and model availability are controlled by upstream providers.
 
@@ -65,13 +65,7 @@ The platform must classify every model offer independently as permanent free, li
 
 ## Installation
 
-The current installers provide a local-evaluation application stack and require Docker Compose v2.
-
-- **Linux:** Bash, Docker Engine, Docker Compose v2, Git and OpenSSL.
-- **macOS:** Bash, Docker Desktop, Docker Compose v2, Git and OpenSSL.
-- **Windows 10/11:** PowerShell 7, Docker Desktop, WSL 2/Linux containers and Git.
-
-Start with the [system installation guide](docs/getting-started/system-installation.md). Windows and macOS installation does not mean the execution Runtime is native on those platforms; the current sandbox implementation is Linux-only.
+The native installer runs the API and web console as per-user Node.js processes. It requires Node.js 22+ with npm and a separately managed PostgreSQL 16+ service configured with DATABASE_URL; the CLI provisions its pinned pnpm runtime privately. No container runtime, image, orchestration project or managed container volume is part of the product. The current execution sandbox remains Linux-only; native Windows/macOS sandbox parity is a separate release gate.
 
 ### npm CLI — publication pending
 
@@ -93,7 +87,7 @@ Do not run these install commands until the package is visible in the public npm
 
 ## Desktop application
 
-An initial Electron desktop shell is available in source at `apps/desktop`, with a CI matrix for Windows NSIS, macOS DMG/ZIP and Linux AppImage/DEB/RPM packaging. The shell bootstraps the `free-ai` npm CLI (Node.js 22+ and npm required), then manages the local Docker Compose installation. New local installs use a per-user Compose project, isolated PostgreSQL volume and dynamically allocated loopback ports; `free-ai url` and `free-ai api-url` report the assigned endpoints. CI artifacts are unsigned; secure OS credential storage, code signing/notarization, auto-update/rollback and clean-machine smoke checks remain release blockers. See the [desktop guide](apps/desktop/README.md).
+An initial Electron desktop shell is available in source at `apps/desktop`, with a CI matrix for Windows NSIS, macOS DMG/ZIP and Linux AppImage/DEB/RPM packaging. The shell bootstraps the `free-ai` npm CLI and delegates to the native process manager. The API and web console run as per-user Node.js processes; PostgreSQL is a separately managed host service. `free-ai url` and `free-ai api-url` report the configured loopback endpoints. CI artifacts are unsigned; secure OS credential storage, code signing/notarization, auto-update/rollback and clean-machine smoke checks remain release blockers. See the [desktop guide](apps/desktop/README.md).
 
 ## Security and data ownership
 
