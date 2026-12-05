@@ -1,6 +1,7 @@
 import type { ProviderAdapter } from "./provider.types";
 import type { ProviderRecord } from "./provider.types";
 import { OpenAICompatibleAdapter } from "./openai-compatible.adapter";
+import { AnthropicAdapter, BedrockAdapter, CohereAdapter, GeminiAdapter } from "./native-adapters";
 
 export class ProviderAdapterRegistry {
   private readonly adapters = new Map<string, ProviderAdapter>();
@@ -15,11 +16,16 @@ export class ProviderAdapterRegistry {
         authenticationType: provider.authenticationType,
         customHeaders: provider.customHeaders,
         allowLocal: provider.providerType === "LOCAL_OPENAI_COMPATIBLE",
-        ...(provider.key === "freellmapi" ? { modelDiscoveryQuery: { execution_status: "ready" } } : {}),
+        ...(provider.discoveryQuery ? { modelDiscoveryQuery: provider.discoveryQuery } : {}),
+        usageSnapshot: provider.usageSnapshotSupported === true,
       },
     );
     this.registerFactory("OPENAI_COMPATIBLE", compatibleFactory);
     this.registerFactory("LOCAL_OPENAI_COMPATIBLE", compatibleFactory);
+    this.registerFactory("ANTHROPIC", (p) => new AnthropicAdapter(p.key, p.baseUrl));
+    this.registerFactory("GOOGLE_GEMINI", (p) => new GeminiAdapter(p.key, p.baseUrl));
+    this.registerFactory("COHERE", (p) => new CohereAdapter(p.key, p.baseUrl));
+    this.registerFactory("AMAZON_BEDROCK", (p) => new BedrockAdapter(p.key, p.baseUrl));
   }
 
   register(adapter: ProviderAdapter) {

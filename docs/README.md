@@ -1,84 +1,40 @@
-# Free Online AI Platform — Documentation
+<p align="center"><img src="../assets/brand/logo-horizontal-dark.svg" alt="Free Online AI Platform" width="420"></p>
 
-This index links to current setup and implementation guidance. Technical
-specifications and older reports may describe proposed or historical behavior;
-check [current status](STATUS.md) before relying on them.
+# Documentation
 
-## Getting started
+Everything here describes what exists in this repository today. Each page marks what is **implemented**, **partial**, **planned**, or **needs external credentials or software**. Nothing is claimed as supported only because a name appears in the directory.
 
-- [System installation and free-ai command](getting-started/system-installation.md)
-- [Installation and first run](getting-started/installation.md)
-- [First-run owner setup](03-specifications/layer-01-platform-core/first-run-owner-setup.md)
-- [User Guide](user-guide/README.md)
+| Start here | |
+| --- | --- |
+| [What it is and current status](overview/status.md) | Honest feature matrix |
+| [Installation](installation/README.md) | Docker (terminal), desktop shell, from source |
+| [Configuration](configuration/README.md) | Environment variables and secrets |
+| [First use](getting-started/first-use.md) | Create the owner, connect a system, test, enable |
 
-## Development
+| Guides | |
+| --- | --- |
+| [Architecture](architecture/README.md) | Components, data flow, diagrams |
+| [Free-first routing](architecture/routing.md) | How requests are checked and recorded |
+| [Provider directory](providers/catalog.md) · [Providers](providers/README.md) | 180-entry inventory and what "connected" means |
+| [Gateways](gateways/README.md) | FreeLLMAPI, LiteLLM, OmniRoute, Bifrost and other OpenAI-compatible gateways |
+| [Local models](local-models/README.md) | Ollama, LM Studio, vLLM and others; detection |
+| [Coding agents](coding-agents/README.md) | Detection only today |
+| [Media](media/README.md) · [MCP](mcp/README.md) | Not built; planned |
+| [Security](security/README.md) | Tenants, keys, sessions, audit, sandbox |
+| [API](api/README.md) | Routes and conventions |
+| [Deployment](deployment/README.md) | Docker Compose and what is not supported |
+| [Release and update](deployment/release-and-update.md) | Release pipeline, signing and update gaps |
+| [Troubleshooting](troubleshooting/README.md) | Common errors and fixes |
+| [Development](development/README.md) · [Contributing](contributing/README.md) | Build, test, acceptance runs |
+| [Brand and design system](branding/README.md) | Logo, colours, tokens, components |
 
-- [Developer Guide](developer-guide/README.md)
-- [Development setup and commands](DEVELOPMENT.md)
-- [Engineering standards](16-standards/engineering-standards.md)
-- [Contributing](../CONTRIBUTING.md)
+## Status legend
 
-## Architecture
-
-- [Architecture overview](ARCHITECTURE.md)
-- [Current module boundaries](17-architecture/module-boundaries.md)
-- [Deployment topology](17-architecture/deployment-topology.md)
-- [Data isolation](18-data-design/project-isolation.md)
-
-## API and contracts
-
-- The running API serves its OpenAPI document at `/api/v1/openapi.json`.
-- Use the [developer guide](developer-guide/README.md#api-and-database) for
-  API, database, and implementation pointers.
-- [API guidelines](19-contracts/api-guidelines.md), [error catalog](19-contracts/error-catalog.md), and [event guidelines](19-contracts/event-guidelines.md) describe the current contract conventions; the runtime OpenAPI schema remains authoritative for implemented HTTP routes.
-
-## Integrations
-
-- [AI gateway and provider connector compatibility](integrations/AI-GATEWAY-COMPATIBILITY.md)
-- [LiteLLM gateway integration](integrations/LITELLM.md)
-- [Bifrost gateway integration](integrations/BIFROST.md)
-- [FreeLLMAPI local aggregator integration](integrations/FREELLMAPI.md)
-- [OmniRoute local gateway integration](integrations/OMNIROUTE.md)
-- [Claude Code, Codex and OpenCode client compatibility](integrations/CODING-AGENT-CLIENTS.md)
-- [Provider setup and project execution](13-operations/provider-setup-and-execution.md)
-- [Provider gateway specification](03-specifications/layer-05-provider-gateway/README.md)
-- [Provider policy decision](21-technology-decisions/ADR-0008-free-provider-policy.md)
-
-## Deployment and operations
-
-- [Docker Compose quick start](getting-started/docker-compose.md)
-- [Manual installation and first run](getting-started/installation.md)
-- [Local installation, backup, and restore](13-operations/installation-backup-restore.md)
-- [Provider setup and project execution](13-operations/provider-setup-and-execution.md)
-- [Operations design](13-operations/operations-design.md)
-- [Production readiness status](STATUS.md)
-
-## Security
-
-- [Acceptable use policy](../ACCEPTABLE-USE.md)
-- [Security policy and reporting](../SECURITY.md)
-- [Security implementation guidance](SECURITY.md)
-- [Authorization model](20-security/authorization-model.md)
-- [Threat model](20-security/threat-model.md)
-
-## Agent workforce and freelance domain
-
-- [Agent workforce and orchestration](architecture/AGENT-WORKFORCE.md)
-- [Freelance workspace and human-agent workforce](architecture/FREELANCE-WORKSPACE.md)
-
-## Product and distribution
-
-- [Repository, npm and desktop release runbook](RELEASE-AND-DISTRIBUTION.md)
-- [npm CLI package and release process](NPM-CLI.md)
-- [npm, Desktop and free-provider ecosystem specification](PRODUCT-EXPANSION-SPEC.md)
-- [CLI package source and commands](../packages/cli/README.md)
-
-## Privacy and legal
-
-- [Privacy Policy](../PRIVACY.md)
-- [License](../LICENSE) and [third-party notices](../NOTICE)
-
-## Project
-
-- [Roadmap](ROADMAP.md)
-- [Production-closure audit](reports/PRODUCTION-CLOSURE-AUDIT-2026-12-02.md)
+| Label | Meaning |
+| --- | --- |
+| **Implemented** | Code exists and is covered by the tests named on the page |
+| **Partial** | Works for a subset; the page says which |
+| **Planned** | Decided, not built. The UI shows no control for it |
+| **Needs credentials** | You must supply your own provider key or account |
+| **Needs local software** | You must install and run it yourself; the platform never installs or starts it |
+| **May cost money** | Paid accounts or resources; never part of the free route |

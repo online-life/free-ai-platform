@@ -1,7 +1,10 @@
 import { providerIdentityRegistry, providerIdentity, providerMark } from "./provider-identity.js";
 import { providerPresets, getProviderPreset } from "./provider-presets.js";
+import { iconSvg } from "./icons.js";
+import { renderChatShell, renderThread, renderConversationList, renderProjectOptions, parseChatModel } from "./chat-view.js";
+import { renderSystemCard, renderModelList, systemChoiceOptions, SYSTEM_CHOICES, explainError, renderQuotaPanel, quotaLimitsBody, renderDirectoryRows, renderDetectedRuntimes, renderDetectedAgents } from "./ecosystem-view.js";
 
-const pages = ["dashboard", "projects", "agents", "models", "providers", "routing", "executions", "devices", "workspaces", "workflows", "monitoring", "users", "roles", "sessions", "settings"];
+const pages = ["dashboard", "chat", "projects", "agents", "models", "providers", "ecosystem", "routing", "executions", "devices", "workspaces", "workflows", "monitoring", "users", "roles", "sessions", "settings"];
 const publicPageData = {
   home: { title: "Free Online AI Platform", description: "A self-hosted control plane for AI projects, providers, models, agents, workflows, and local execution.", eyebrow: "SELF-HOSTED AI OPERATIONS", heading: "Build your AI workspace on your terms.", body: "Free Online AI Platform brings project coordination, model policy, provider connections, agent definitions, workflow orchestration, and runtime operations into one self-hosted workspace.", cards: [["Projects and tasks", "Organize requests, tasks, decisions, and deliverables within project boundaries."], ["Models and providers", "Review connection health, capabilities, privacy, and pricing policy before use."], ["Agents and workflows", "Manage versioned agents and workflow runs with explicit permissions and approvals."], ["Local runtime", "Connect runtime devices for isolated execution paths managed by platform policy."]] },
   about: { title: "About", description: "Learn about the architecture and goals of Free Online AI Platform.", eyebrow: "ABOUT THE PLATFORM", heading: "A control plane for AI work", body: "Free Online AI Platform is a self-hosted, general-purpose AI operations platform. It is designed around a modular control plane and a separately bounded execution plane, with project isolation and centralized provider access." },
@@ -29,7 +32,7 @@ const copy = {
 };
 
 const pageMeta = {
-  dashboard: ["overview", "⌂"], projects: ["projectTitle", "▦"], agents: ["agentTitle", "✳"], models: ["modelTitle", "◈"], providers: ["providerTitle", "⌘"], routing: ["routingTitle", "⤳"], executions: ["executionsTitle", "▷"], devices: ["devices", "⌁"], workspaces: ["workspaces", "▣"], workflows: ["workflowsTitle", "⑂"], monitoring: ["monitoringTitle", "⌁"], users: ["usersTitle", "♙"], roles: ["rolesTitle", "⊞"], sessions: ["sessionsTitle", "◷"], settings: ["settingsTitle", "⚙"]
+  dashboard: ["overview", "⌂"], chat: ["chatTitle", "✉"], projects: ["projectTitle", "▦"], agents: ["agentTitle", "✳"], models: ["modelTitle", "◈"], providers: ["providerTitle", "⌘"], ecosystem: ["ecosystemTitle", "⌬"], routing: ["routingTitle", "⤳"], executions: ["executionsTitle", "▷"], devices: ["devices", "⌁"], workspaces: ["workspaces", "▣"], workflows: ["workflowsTitle", "⑂"], monitoring: ["monitoringTitle", "⌁"], users: ["usersTitle", "♙"], roles: ["rolesTitle", "⊞"], sessions: ["sessionsTitle", "◷"], settings: ["settingsTitle", "⚙"]
 };
 
 const extraCopy = {
@@ -39,6 +42,8 @@ Object.assign(extraCopy.en, { addModelMetadata: "Add model metadata", modelId: "
 Object.assign(extraCopy.en, { enableFreeModels: "Enable Free Models", enablePaidModels: "Enable Paid Models", paidSpendBlocked: "Paid visibility does not authorize spending. Paid execution remains disabled by platform policy.", modelPolicySaved: "Model visibility policy saved.", save: "Save" });
 Object.assign(extraCopy.en, { firstRunSetup: "Install Free Online AI Platform", bootstrapToken: "One-time installer token", bootstrapCreated: "Installation completed", bootstrapTokenInvalid: "The installer token is invalid or setup has already completed.", storeCredentials: "Store these generated credentials securely. They are shown once and cannot be recovered.", loginLink: "Continue to sign in", generatedPassword: "Generated owner password" });
 Object.assign(extraCopy.en, { testConnection: "Test connection and discover", enable: "Enable", disable: "Disable", loadModels: "Load models", connectionTestPassed: "Connection succeeded; discovered models", providerEnabled: "Provider enabled", providerDisabled: "Provider disabled", modelEnabled: "Model enabled", modelDisabled: "Model disabled", noModelsDiscovered: "No models discovered yet.", capabilitiesUnverified: "Capabilities unverified", inputPrice: "Input price / 1M tokens", outputPrice: "Output price / 1M tokens", contextWindow: "Context window", maxOutputTokens: "Max output tokens", documentationUrl: "Pricing/capability documentation URL", privacyReviewed: "I reviewed this model's privacy and data handling." });
+Object.assign(extraCopy.en, { chat: "Chat", chatTitle: "Chat", chatDesc: "Persistent conversations inside a project. Every answer goes through the free-only router; nothing is sent to a paid model." });
+Object.assign(extraCopy.en, { ecosystem: "AI Ecosystem", ecosystemTitle: "AI Ecosystem", ecosystemDesc: "Connect existing gateways and local runtimes. A connection or model is shown as available only after a real, successful check." });
 Object.assign(extraCopy.en, { platformPolicy: "Platform-wide policy", workspacePolicy: "Workspace policy", localModelsEnabled: "Enable local models", customProvidersEnabled: "Allow custom providers", automaticDiscovery: "Allow automatic discovery", automaticRefresh: "Allow automatic refresh", monthlyCostLimit: "Monthly cost limit (USD)", platformPolicySaved: "Platform policy saved." });
 Object.assign(extraCopy.en, { hide: "Hide", show: "Show", modelHidden: "Model hidden from selectors", modelShown: "Model shown in selectors" });
 Object.assign(extraCopy.en, { devices: "Connected devices", workspaces: "Workspaces", pairDevice: "Pair a device", pairingCode: "One-time pairing code", expires: "Expires", revoke: "Revoke", noDevices: "No devices paired.", noWorkspaces: "No workspace records.", workspaceBindingLimit: "To bind real files, configure FREEAI_WORKSPACE_BINDINGS_FILE on the paired Linux runtime with a private local alias-to-path file. Host paths remain local; this screen manages server-side permissions.", runtimeNeedsSignIn: "Sign in to manage local runtimes.", online: "Online", offline: "Offline", revoked: "Revoked", project: "Project", device: "Device", permissions: "Permissions", created: "Created", refresh: "Refresh" });
@@ -57,6 +62,8 @@ try { sessionStorage.removeItem("freeai-session"); } catch { /* storage may be u
 let activeProjectId = null;
 let authMode = "login";
 let apiHealth = false;
+let dbHealth = false;
+let healthChecked = false;
 let bootstrapTenantId = "";
 
 function applyPreferences() {
@@ -90,10 +97,10 @@ function render() {
   const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard";
   const [titleKey, icon] = pageMeta[page];
   const title = t(titleKey);
-  document.querySelectorAll(".nav a[data-page]").forEach((link) => link.classList.toggle("active", link.dataset.page === page));
+  document.querySelectorAll(".nav a[data-page]").forEach((link) => { link.classList.toggle("active", link.dataset.page === page); if (link.dataset.page === page) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
   document.querySelector("#breadcrumb-current").textContent = title;
   document.title = `${title} — Free Online AI Platform`;
-  if (page === "dashboard") renderDashboard(); else if (page === "settings") renderSettings(); else if (page === "projects") void renderProjects(); else if (page === "providers") void renderProviders(); else if (page === "models") void renderModels(); else if (page === "agents") void renderAgents(); else if (page === "workflows") void renderWorkflows(); else if (page === "devices") void renderDevices(); else if (page === "workspaces") void renderWorkspaces(); else if (page === "executions") void renderRuntimeJobs(); else if (page === "users") void renderUsers(); else if (page === "roles") void renderRoles(); else if (page === "sessions") void renderSessions(); else renderSection(page, title, icon);
+  if (page === "dashboard") renderDashboard(); else if (page === "settings") renderSettings(); else if (page === "projects") void renderProjects(); else if (page === "providers") void renderProviders(); else if (page === "ecosystem") void renderEcosystem(); else if (page === "chat") void renderChat(); else if (page === "models") void renderModels(); else if (page === "agents") void renderAgents(); else if (page === "workflows") void renderWorkflows(); else if (page === "devices") void renderDevices(); else if (page === "workspaces") void renderWorkspaces(); else if (page === "executions") void renderRuntimeJobs(); else if (page === "users") void renderUsers(); else if (page === "roles") void renderRoles(); else if (page === "sessions") void renderSessions(); else renderSection(page, title, icon);
   updateAccountButton();
 }
 
@@ -276,11 +283,14 @@ async function renderWorkflows() {
 function renderDashboard() {
   content.innerHTML = `<section class="welcome-row"><div><div class="eyebrow"><span class="eyebrow-dot"></span>${escapeHtml(t("overview"))}</div><h1>${escapeHtml(t("welcome"))}<br /><span>${escapeHtml(t("welcomeAccent"))}</span></h1><p class="lead">${escapeHtml(t("overviewText"))}</p></div><button class="primary-button" data-route="projects"><span>＋</span>${escapeHtml(t("newProject"))}</button></section>
     <section class="connect-banner"><div class="connect-icon">⌁</div><div class="connect-copy"><h2>${escapeHtml(authState ? t("workspaceReady") : t("connectionTitle"))}</h2><p>${escapeHtml(authState ? t("workspaceReadyText") : t("connectionText"))}</p></div><span class="status-pill offline" id="dashboard-api-status"><i></i>${escapeHtml(authState ? t("loading") : t("connectionCta"))}</span></section>
-    <section class="stats-grid"><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("projects"))}</span><span class="stat-symbol">▦</span></div><div class="stat-number" id="project-total">—</div><div class="stat-caption" id="project-caption">${escapeHtml(t("noData"))}</div></article><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("agents"))}</span><span class="stat-symbol">✳</span></div><div class="stat-number" id="agent-total">—</div><div class="stat-caption" id="agent-caption">${escapeHtml(t("noData"))}</div></article><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("providers"))}</span><span class="stat-symbol">◈</span></div><div class="stat-number" id="provider-total">—</div><div class="stat-caption" id="provider-caption">${escapeHtml(t("noServices"))}</div></article><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("executions"))}</span><span class="stat-symbol">▷</span></div><div class="stat-number" id="execution-total">—</div><div class="stat-caption" id="execution-caption">${escapeHtml(t("noData"))}</div></article></section>
+    <section class="stats-grid"><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("projects"))}</span><span class="stat-symbol">${iconSvg("projects")}</span></div><div class="stat-number" id="project-total">—</div><div class="stat-caption" id="project-caption">${escapeHtml(t("noData"))}</div></article><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("agents"))}</span><span class="stat-symbol">${iconSvg("agents")}</span></div><div class="stat-number" id="agent-total">—</div><div class="stat-caption" id="agent-caption">${escapeHtml(t("noData"))}</div></article><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("providers"))}</span><span class="stat-symbol">${iconSvg("models")}</span></div><div class="stat-number" id="provider-total">—</div><div class="stat-caption" id="provider-caption">${escapeHtml(t("noServices"))}</div></article><article class="stat-card"><div class="stat-heading"><span>${escapeHtml(t("executions"))}</span><span class="stat-symbol">${iconSvg("executions")}</span></div><div class="stat-number" id="execution-total">—</div><div class="stat-caption" id="execution-caption">${escapeHtml(t("noData"))}</div></article></section>
     <section class="dashboard-columns"><article class="panel setup-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("platform"))}</div><h2>${escapeHtml(t("setupTitle"))}</h2></div><span class="panel-menu">···</span></div><p class="panel-description">${escapeHtml(t("setupText"))}</p><div class="setup-list"><button class="setup-item" data-route="providers"><span class="setup-index">01</span><span class="setup-text"><strong>${escapeHtml(t("stepProvider"))}</strong><small>${escapeHtml(t("disconnected"))}</small></span><span class="setup-arrow">↗</span></button><button class="setup-item" data-route="projects"><span class="setup-index">02</span><span class="setup-text"><strong>${escapeHtml(t("stepProject"))}</strong><small>${escapeHtml(t("apiNeeded"))}</small></span><span class="setup-arrow">↗</span></button><button class="setup-item" data-route="agents"><span class="setup-index">03</span><span class="setup-text"><strong>${escapeHtml(t("stepAgent"))}</strong><small>${escapeHtml(t("apiNeeded"))}</small></span><span class="setup-arrow">↗</span></button></div></article>
-    <article class="panel status-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("platform"))}</div><h2>${escapeHtml(t("liveConnection"))}</h2></div><span class="status-dot large"></span></div><div class="service-row"><span class="service-mark">◉</span><span class="service-label">${"API"}</span><span class="service-state">${escapeHtml(t("unavailableShort"))}</span></div><div class="service-row"><span class="service-mark">▤</span><span class="service-label">${"Database"}</span><span class="service-state">${escapeHtml(t("unavailableShort"))}</span></div><div class="service-row"><span class="service-mark">⌘</span><span class="service-label">${escapeHtml(t("providers"))}</span><span class="service-state">${escapeHtml(t("unavailableShort"))}</span></div><div class="status-note"><span>ⓘ</span>${escapeHtml(t("apiBoundaryText"))}</div></article></section>
+    <article class="panel status-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("platform"))}</div><h2>${escapeHtml(t("liveConnection"))}</h2></div><span class="status-dot large"></span></div><div class="service-row"><span class="service-mark">${iconSvg("monitoring", 16)}</span><span class="service-label">${"API"}</span><span class="service-state">${escapeHtml(t("unavailableShort"))}</span></div><div class="service-row"><span class="service-mark">${iconSvg("workspaces", 16)}</span><span class="service-label">${"Database"}</span><span class="service-state">${escapeHtml(t("unavailableShort"))}</span></div><div class="service-row"><span class="service-mark">${iconSvg("providers", 16)}</span><span class="service-label">${escapeHtml(t("providers"))}</span><span class="service-state">${escapeHtml(t("unavailableShort"))}</span></div><div class="status-note"><span>ⓘ</span>${escapeHtml(t("apiBoundaryText"))}</div></article></section>
     <section class="panel pipeline-panel"><div class="panel-heading"><div><div class="eyebrow">${escapeHtml(t("pipeline"))}</div><h2>${escapeHtml(t("flowTitle"))}</h2></div><span class="panel-menu">···</span></div><p class="panel-description">${escapeHtml(t("flowText"))}</p><div class="pipeline">${["intake", "planning", "execution", "delivery"].map((key, i) => `<div class="pipeline-step"><span class="pipeline-icon">${["⌕", "☷", "▷", "✧"][i]}</span><span>${escapeHtml(t(key))}</span></div>${i < 3 ? '<span class="pipeline-line"></span>' : ""}`).join("")}</div></section>`;
   bindRouteButtons();
+  applyServiceStates();
+  setServiceState(2, authState ? t("loading") : t("signInRequired"), false);
+  void checkApiHealth();
   void refreshDashboardMetrics();
 }
 
@@ -351,6 +361,13 @@ function updateAccountButton() {
   if (!button) return;
   button.textContent = authState ? `${t("account")} · ${authState.user?.username || authState.user?.email || ""}` : t("signIn");
   button.title = authState ? t("signOut") : t("signIn");
+  const card = document.querySelector(".user-card");
+  if (card) {
+    const name = authState?.user?.username || authState?.user?.email || "";
+    card.querySelector(".user-avatar").textContent = (name || "G").slice(0, 1).toUpperCase();
+    card.querySelector(".user-copy strong").textContent = authState ? name : t("guestUser");
+    card.querySelector(".user-copy small").textContent = authState ? "Signed in" : t("localPreview");
+  }
   button.onclick = () => {
     if (authState) { void apiRequest("/api/v1/auth/logout", { method: "POST" }).catch(() => {}).finally(() => { authState = null; sessionVerified = false; csrfToken = ""; activeProjectId = null; showToast(t("signOut")); render(); }); }
     else openAuth("login");
@@ -433,19 +450,33 @@ function showForcedPasswordChange() {
   if (!authDialog.open) authDialog.showModal();
 }
 
+function setServiceState(index, text, ok) {
+  const row = document.querySelectorAll(".status-panel .service-state")[index];
+  if (!row) return;
+  row.textContent = text;
+  row.classList.toggle("ok", ok === true);
+}
+
+/** Paints the cached /health result into a freshly rendered "Live connection status" panel. */
+function applyServiceStates() {
+  setServiceState(0, healthChecked ? t(apiHealth ? "connected" : "unavailableShort") : t("loading"), healthChecked && apiHealth);
+  setServiceState(1, healthChecked ? t(dbHealth ? "connected" : "unavailableShort") : t("loading"), healthChecked && dbHealth);
+  document.querySelector(".status-panel .status-dot")?.classList.toggle("online", healthChecked && apiHealth && dbHealth);
+}
+
 async function checkApiHealth() {
   const label = document.querySelector(".api-status span");
   const indicator = document.querySelector(".api-status i");
   try {
     const response = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(2500) });
     const status = await response.json();
-    apiHealth = response.ok && status.checks?.database === true;
-  } catch { apiHealth = false; }
-  if (label) label.textContent = t(apiHealth ? "apiOnline" : "apiOffline");
-  if (indicator) { indicator.classList.toggle("online", apiHealth); }
-  const serviceStates = document.querySelectorAll(".status-panel .service-state");
-  if (serviceStates[0]) serviceStates[0].textContent = t(apiHealth ? "connected" : "unavailableShort");
-  if (serviceStates[1]) serviceStates[1].textContent = t(apiHealth ? "connected" : "unavailableShort");
+    apiHealth = response.ok && status.checks?.api === true;
+    dbHealth = status.checks?.database === true;
+  } catch { apiHealth = false; dbHealth = false; }
+  healthChecked = true;
+  if (label) label.textContent = t(apiHealth && dbHealth ? "apiOnline" : "apiOffline");
+  if (indicator) { indicator.classList.toggle("online", apiHealth && dbHealth); }
+  applyServiceStates();
 }
 
 async function restoreSession() {
@@ -466,7 +497,7 @@ async function apiRequest(path, options = {}) {
   const method = options.method || "GET";
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && path !== "/api/v1/auth/csrf" && !csrfToken) await ensureCsrf();
   const headers = { ...(options.body !== undefined ? { "content-type": "application/json" } : {}), ...(["POST", "PUT", "PATCH", "DELETE"].includes(method) && csrfToken ? { "x-csrf-token": csrfToken } : {}), ...options.headers };
-  const response = await fetch(`${API_BASE}${path}`, { method, headers, credentials: "include", ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}) });
+  const response = await fetch(`${API_BASE}${path}`, { method, headers, credentials: "include", ...(options.signal ? { signal: options.signal } : {}), ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) { const error = new Error(body.message || t("requestFailed")); error.status = response.status; throw error; }
   return body;
@@ -495,6 +526,10 @@ async function refreshDashboardMetrics() {
   status.classList.toggle("offline", !apiConnected);
   status.classList.toggle("online", apiConnected);
   status.innerHTML = `<i></i>${escapeHtml(t(apiConnected ? "apiOnline" : "apiOffline"))}`;
+  const providerResult = results[2];
+  setServiceState(2, providerResult?.status === "fulfilled" && Array.isArray(providerResult.value.items)
+    ? (providerResult.value.items.length ? `${providerResult.value.items.length} configured` : "None configured")
+    : t("metricUnavailable"), providerResult?.status === "fulfilled" && Array.isArray(providerResult.value.items) && providerResult.value.items.length > 0);
   results.forEach((result, index) => {
     const [key] = metrics[index];
     const target = document.querySelector(`#${key}-total`);
@@ -787,6 +822,255 @@ async function toggleProviderModelVisibility(providerId, modelId, visible) {
     showToast(t(visible ? "modelHidden" : "modelShown"));
     await loadProviderModels(providerId);
   } catch (error) { showToast(error.message); }
+}
+
+const ecoNotices = new Map();
+
+function ecoConnectorType(baseUrl) {
+  try {
+    const host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    const local = host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "host.docker.internal" || /^127\.\d+\.\d+\.\d+$/.test(host);
+    return local ? "LOCAL_OPENAI_COMPATIBLE" : "OPENAI_COMPATIBLE";
+  } catch { return "OPENAI_COMPATIBLE"; }
+}
+
+function ecoShowNotice(id, message, ok) {
+  const output = document.querySelector(`#eco-error-${CSS.escape(id)}`);
+  if (!output) return;
+  output.textContent = message;
+  output.classList.toggle("hidden", !message);
+  output.style.color = ok ? "var(--green)" : "";
+}
+
+async function renderEcosystem() {
+  renderSection("ecosystem", t("ecosystemTitle"), "⌬");
+  const section = content.querySelector(".section-status");
+  if (!authState) { section.insertAdjacentHTML("beforeend", `<button class="primary-button" id="ecosystem-sign-in">${escapeHtml(t("signIn"))}</button>`); document.querySelector("#ecosystem-sign-in").addEventListener("click", () => openAuth("login")); return; }
+  try {
+    const result = await apiRequest("/api/v1/ecosystem/systems");
+    if (!section.isConnected) return;
+    section.innerHTML = `<h2>${escapeHtml(result.items.length)} connected systems</h2><p>Connect a gateway or local runtime that already runs somewhere you control. The platform does not install or start it. A connection test only lists models; it never runs inference. Being listed by a gateway does not make a model free.</p>
+      <form class="provider-create-form" id="eco-create-form"><h2>Add a system</h2>
+        <label>System type<select name="flavor" required><option value="" disabled selected>Choose what is behind the URL</option>${systemChoiceOptions()}</select></label>
+        <input name="name" required minlength="2" maxlength="160" placeholder="Display name" aria-label="Display name"/>
+        <input name="key" required pattern="[a-z0-9][a-z0-9._-]{1,99}" placeholder="Connection label (lowercase, e.g. my-gateway)" aria-label="Connection label"/>
+        <input name="baseUrl" type="url" required placeholder="Endpoint URL, e.g. http://localhost:3001/v1" aria-label="Endpoint URL"/>
+        <input name="apiKey" type="password" autocomplete="new-password" placeholder="Connection key (optional; encrypted, never shown again)" aria-label="Connection key"/>
+        <small>The type is your declaration; the platform cannot confirm what software answers at the URL. The connection starts disabled until a test succeeds.</small>
+        <button class="primary-button" type="submit">Add system</button></form>
+      ${result.items.length ? `<div class="provider-list">${result.items.map(renderSystemCard).join("")}</div>` : `<div class="empty-illustration">⌬</div><h2>No systems connected</h2><p>Add a gateway or local runtime above, then test the connection.</p>`}
+      <div class="provider-create-form" id="eco-detect"><h2>Detect what is already installed</h2><small>Looks only at the API host: loopback ports for running model servers, and PATH for coding-agent executables. Nothing is started, installed or run.</small><div class="provider-actions"><button class="text-button" id="eco-detect-runtimes">Detect local model servers</button><button class="text-button" id="eco-detect-agents">Detect coding agents</button></div><div id="eco-detect-output"></div></div>
+      <div class="provider-create-form" id="eco-directory"><h2>Platform directory and integration status</h2><small>The directory is an inventory. A listing is not an integration, and nothing here has been verified against the real service.</small><div class="provider-actions"><input id="eco-dir-q" placeholder="Search" aria-label="Search directory"/><select id="eco-dir-type" aria-label="System type"><option value="">All types</option>${["GATEWAY_SOFTWARE", "HOSTED_GATEWAY", "DIRECT_PROVIDER", "INFERENCE_PROVIDER", "LOCAL_RUNTIME", "CLOUD_AI_PLATFORM", "CODING_AGENT", "MEDIA_PROVIDER", "API_INFRASTRUCTURE", "MCP_SERVER", "CLIENT_TOOL"].map((v) => `<option value="${v}">${v}</option>`).join("")}</select><select id="eco-dir-key" aria-label="Key requirement"><option value="">Any key requirement</option><option value="NO_KEY_POSSIBLE">May need no key</option><option value="CUSTOMER_KEY">Your own key</option><option value="DEPENDS_ON_UPSTREAM">Depends on upstreams</option></select><select id="eco-dir-status" aria-label="Integration status"><option value="">Any status</option>${["DISCOVERED", "UNDER_REVIEW", "IMPLEMENTED", "UNIT_TESTED"].map((v) => `<option value="${v}">${v}</option>`).join("")}</select></div><div id="eco-dir-output"></div></div>`;
+    const createForm = section.querySelector("#eco-create-form");
+    createForm.elements.flavor.addEventListener("change", () => {
+      const choice = SYSTEM_CHOICES.find((item) => item.id === createForm.elements.flavor.value);
+      if (choice && !createForm.elements.name.value) createForm.elements.name.value = choice.label;
+      if (choice && !createForm.elements.key.value) createForm.elements.key.value = `${choice.id}-1`;
+    });
+    createForm.addEventListener("submit", ecoCreateSystem);
+    section.querySelector("#eco-detect-runtimes").addEventListener("click", () => ecoDetect("local-runtimes", createForm));
+    section.querySelector("#eco-detect-agents").addEventListener("click", () => ecoDetect("coding-agents", createForm));
+    for (const id of ["#eco-dir-q", "#eco-dir-type", "#eco-dir-key", "#eco-dir-status"]) section.querySelector(id).addEventListener(id === "#eco-dir-q" ? "input" : "change", () => ecoLoadDirectory());
+    void ecoLoadDirectory();
+    section.querySelectorAll(".eco-test").forEach((button) => button.addEventListener("click", () => ecoTest(button.dataset.id)));
+    section.querySelectorAll(".eco-toggle").forEach((button) => button.addEventListener("click", () => ecoToggle(button.dataset.id, button.dataset.enabled === "true")));
+    section.querySelectorAll(".eco-disconnect").forEach((button) => button.addEventListener("click", () => ecoDisconnect(button.dataset.id)));
+    section.querySelectorAll(".eco-load-quota").forEach((button) => button.addEventListener("click", () => ecoLoadQuota(button.dataset.id)));
+    section.querySelectorAll(".eco-load-models").forEach((button) => button.addEventListener("click", () => ecoLoadModels(button.dataset.id)));
+    section.querySelectorAll(".eco-edit-form").forEach((form) => {
+      if (form.dataset.flavor) form.elements.flavor.value = form.dataset.flavor;
+      form.addEventListener("submit", ecoSaveSystem);
+    });
+    for (const [id, notice] of ecoNotices) { ecoShowNotice(id, notice.message, notice.ok); }
+    ecoNotices.clear();
+  } catch (error) { if (section.isConnected) section.insertAdjacentHTML("beforeend", `<p class="error-state">${escapeHtml(error.message)}</p>`); }
+}
+
+let ecoDirectoryTimer;
+function ecoLoadDirectory() {
+  clearTimeout(ecoDirectoryTimer);
+  ecoDirectoryTimer = setTimeout(async () => {
+    const output = document.querySelector("#eco-dir-output");
+    if (!output) return;
+    const params = new URLSearchParams({ limit: "200" });
+    for (const [id, name] of [["#eco-dir-q", "q"], ["#eco-dir-type", "systemType"], ["#eco-dir-key", "keyRequirement"], ["#eco-dir-status", "integrationStatus"]]) { const value = document.querySelector(id)?.value.trim(); if (value) params.set(name, value); }
+    try { const page = await apiRequest(`/api/v1/catalog/providers?${params}`); if (output.isConnected) output.innerHTML = `<small>${escapeHtml(page.total)} match(es)${page.total > page.items.length ? `, showing ${escapeHtml(page.items.length)}` : ""}</small>${renderDirectoryRows(page.items)}`; }
+    catch (error) { if (output.isConnected) output.textContent = explainError(error.message); }
+  }, 200);
+}
+
+async function ecoDetect(kind, createForm) {
+  const output = document.querySelector("#eco-detect-output");
+  output.textContent = t("loading");
+  try {
+    const result = await apiRequest(`/api/v1/ecosystem/detect/${kind}`, { method: "POST", body: {} });
+    output.innerHTML = kind === "local-runtimes" ? renderDetectedRuntimes(result.items) : renderDetectedAgents(result.items);
+    output.querySelectorAll(".eco-use-detected").forEach((button) => button.addEventListener("click", () => {
+      createForm.elements.baseUrl.value = button.dataset.baseUrl;
+      if (button.dataset.flavor) { createForm.elements.flavor.value = button.dataset.flavor; createForm.elements.flavor.dispatchEvent(new Event("change")); }
+      createForm.scrollIntoView({ behavior: "smooth" });
+      showToast("Endpoint filled in. Choose the system type if it is not preselected, then add it.");
+    }));
+  } catch (error) { output.textContent = explainError(error.message); }
+}
+
+async function ecoCreateSystem(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const values = Object.fromEntries(new FormData(form));
+  const body = {
+    key: values.key, name: values.name, baseUrl: values.baseUrl,
+    providerType: ecoConnectorType(values.baseUrl),
+    authenticationType: values.apiKey ? "BEARER" : "NONE",
+    billingMode: "UNKNOWN", freeTierStatus: "UNKNOWN", timeoutMs: 15000, maxRetries: 1,
+    customHeaders: {}, metadata: { gatewayFlavor: values.flavor }, pricingMetadata: {}, privacyMetadata: {},
+    ...(values.apiKey ? { apiKey: values.apiKey } : {}),
+  };
+  try {
+    await apiRequest("/api/v1/providers", { method: "POST", body });
+    form.elements.apiKey.value = "";
+    showToast("System added (disabled). Run a connection test next.");
+    await renderEcosystem();
+  } catch (error) { form.elements.apiKey.value = ""; showToast(explainError(error.message)); }
+}
+
+async function ecoTest(id) {
+  try {
+    const result = await apiRequest(`/api/v1/providers/${encodeURIComponent(id)}/test-connection`, { method: "POST", body: {} });
+    ecoNotices.set(id, result.available
+      ? { ok: true, message: `Connection check passed: ${result.discoveredModels} model(s) discovered in ${result.latencyMs} ms. No model is free-route eligible until its cost is verified.` }
+      : { ok: false, message: `Connection check failed: ${result.errorCode || "PROVIDER_CONNECTION_FAILED"}` });
+  } catch (error) { ecoNotices.set(id, { ok: false, message: explainError(error.message) }); }
+  await renderEcosystem();
+  const details = document.querySelector(`.eco-models[data-id="${CSS.escape(id)}"]`);
+  if (details && !document.querySelector(`#eco-error-${CSS.escape(id)}`)?.textContent.includes("failed")) { details.open = true; await ecoLoadModels(id); }
+}
+
+async function ecoToggle(id, enabled) {
+  try {
+    await apiRequest(`/api/v1/providers/${encodeURIComponent(id)}/${enabled ? "disable" : "enable"}`, { method: "POST", body: {} });
+    await renderEcosystem();
+  } catch (error) { ecoShowNotice(id, explainError(error.message), false); }
+}
+
+async function ecoDisconnect(id) {
+  if (!window.confirm("Disconnect this system? Its stored key is deleted and the connection is disabled. Usage records and logs are kept.")) return;
+  try {
+    await apiRequest(`/api/v1/providers/${encodeURIComponent(id)}/revoke-key`, { method: "POST", body: {} });
+    ecoNotices.set(id, { ok: true, message: "Disconnected: key removed, connection disabled. Records are kept." });
+    await renderEcosystem();
+  } catch (error) { ecoShowNotice(id, explainError(error.message), false); }
+}
+
+async function ecoSaveSystem(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const id = form.dataset.id;
+  const values = Object.fromEntries(new FormData(form));
+  const body = { name: values.name, baseUrl: values.baseUrl, providerType: ecoConnectorType(values.baseUrl), ...(values.flavor && values.flavor !== form.dataset.flavor ? { metadata: { gatewayFlavor: values.flavor } } : {}) };
+  try {
+    await apiRequest(`/api/v1/providers/${encodeURIComponent(id)}`, { method: "PATCH", body });
+    if (values.apiKey) await apiRequest(`/api/v1/providers/${encodeURIComponent(id)}/rotate-key`, { method: "POST", body: { apiKey: values.apiKey } });
+    form.elements.apiKey.value = "";
+    ecoNotices.set(id, { ok: true, message: "Settings saved. The connection is disabled until you run a new connection test." });
+    await renderEcosystem();
+  } catch (error) { form.elements.apiKey.value = ""; ecoShowNotice(id, explainError(error.message), false); }
+}
+
+async function ecoLoadQuota(id) {
+  const holder = document.querySelector(`#eco-quota-${CSS.escape(id)}`);
+  if (!holder) return;
+  const url = `/api/v1/providers/${encodeURIComponent(id)}/quota`;
+  try {
+    const status = await apiRequest(url);
+    if (!holder.isConnected) return;
+    holder.innerHTML = renderQuotaPanel(status, id);
+    const note = holder.querySelector(".eco-quota-error");
+    const save = async (change) => {
+      try { await apiRequest(url, { method: "PUT", body: quotaLimitsBody(status, change) }); await ecoLoadQuota(id); }
+      catch (error) { note.textContent = explainError(error.message); }
+    };
+    holder.querySelectorAll(".eco-quota-remove").forEach((button) => button.addEventListener("click", () => save({ remove: Number(button.dataset.index) })));
+    holder.querySelector(".eco-quota-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const form = event.currentTarget.elements; const modelKey = form.modelKey.value.trim();
+      void save({ add: { metric: form.metric.value, period: form.period.value, limitValue: Number(form.limitValue.value), ...(modelKey ? { modelKey } : {}) } });
+    });
+  } catch (error) { if (holder.isConnected) holder.textContent = explainError(error.message); }
+}
+
+async function ecoLoadModels(id) {
+  const holder = document.querySelector(`#eco-models-${CSS.escape(id)}`);
+  if (!holder) return;
+  holder.textContent = t("loading");
+  try {
+    const system = await apiRequest(`/api/v1/ecosystem/systems/${encodeURIComponent(id)}`);
+    if (!holder.isConnected) return;
+    holder.innerHTML = renderModelList(system.models, id);
+    holder.querySelectorAll(".eco-model-toggle").forEach((button) => button.addEventListener("click", async () => {
+      const note = button.parentElement.querySelector(".eco-model-error");
+      try {
+        await apiRequest(`/api/v1/providers/${encodeURIComponent(button.dataset.system)}/models/${encodeURIComponent(button.dataset.model)}/${button.dataset.enabled === "true" ? "disable" : "enable"}`, { method: "POST", body: {} });
+        await ecoLoadModels(id);
+      } catch (error) { if (note) note.textContent = explainError(error.message); }
+    }));
+  } catch (error) { if (holder.isConnected) holder.textContent = error.message; }
+}
+
+let chatProjectId = null; let chatConversationId = null; let chatAbort = null;
+
+async function renderChat() {
+  content.innerHTML = `<section class="page-heading"><div><div class="eyebrow">${escapeHtml(t("sections"))}</div><h1>${escapeHtml(t("chatTitle"))}</h1><p class="lead">${escapeHtml(t("chatDesc"))}</p></div></section><div id="chat-root"></div>`;
+  const root = content.querySelector("#chat-root");
+  if (!authState) { root.innerHTML = `<section class="panel"><button class="primary-button" id="chat-sign-in">${escapeHtml(t("signIn"))}</button></section>`; root.querySelector("#chat-sign-in").addEventListener("click", () => openAuth("login")); return; }
+  root.innerHTML = renderChatShell();
+  const projectSelect = root.querySelector("#chat-project"); const list = root.querySelector("#chat-list"); const thread = root.querySelector("#chat-thread");
+  const form = root.querySelector("#chat-form"); const errorLine = root.querySelector("#chat-error"); const sendButton = root.querySelector("#chat-send"); const stopButton = root.querySelector("#chat-stop");
+  const base = () => `/api/v1/projects/${encodeURIComponent(chatProjectId)}/conversations`;
+  const loadThread = async () => {
+    if (!chatConversationId) { thread.innerHTML = renderThread([]); return; }
+    try { const c = await apiRequest(`${base()}/${encodeURIComponent(chatConversationId)}`); thread.innerHTML = renderThread(c.messages); thread.scrollTop = thread.scrollHeight; }
+    catch (error) { chatConversationId = null; thread.innerHTML = renderThread([]); errorLine.textContent = explainError(error.message); }
+  };
+  const loadList = async () => {
+    const result = await apiRequest(base());
+    list.innerHTML = renderConversationList(result.items, chatConversationId);
+    wireList(result.items);
+  };
+  const wireList = (items) => {
+    list.querySelectorAll(".chat-open").forEach((b) => b.addEventListener("click", async () => { chatConversationId = b.dataset.id; errorLine.textContent = ""; list.innerHTML = renderConversationList(items, chatConversationId); wireList(items); await loadThread(); }));
+    list.querySelectorAll(".chat-delete").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm("Delete this conversation and its messages?")) return;
+      try { await apiRequest(`${base()}/${encodeURIComponent(b.dataset.id)}`, { method: "DELETE" }); if (chatConversationId === b.dataset.id) chatConversationId = null; await loadList(); await loadThread(); }
+      catch (error) { errorLine.textContent = explainError(error.message); }
+    }));
+  };
+  try {
+    const projects = await apiRequest("/api/v1/projects");
+    if (!projects.items.length) { root.innerHTML = `<section class="panel"><p>Create a project first; conversations live inside a project.</p></section>`; return; }
+    if (!projects.items.some((p) => p.id === chatProjectId)) { chatProjectId = projects.items[0].id; chatConversationId = null; }
+    projectSelect.innerHTML = renderProjectOptions(projects.items, chatProjectId);
+    projectSelect.addEventListener("change", async () => { chatProjectId = projectSelect.value; chatConversationId = null; errorLine.textContent = ""; await loadList(); await loadThread(); });
+    root.querySelector("#chat-new").addEventListener("click", async () => {
+      try { const c = await apiRequest(base(), { method: "POST", body: {} }); chatConversationId = c.id; errorLine.textContent = ""; await loadList(); await loadThread(); form.elements.content.focus(); }
+      catch (error) { errorLine.textContent = explainError(error.message); }
+    });
+    stopButton.addEventListener("click", () => chatAbort?.abort());
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault(); errorLine.textContent = "";
+      const text = form.elements.content.value; if (!text.trim()) return;
+      let model; try { model = parseChatModel(form.elements.model.value); } catch (error) { errorLine.textContent = error.message; return; }
+      try {
+        if (!chatConversationId) { const c = await apiRequest(base(), { method: "POST", body: { title: text.trim().slice(0, 60) } }); chatConversationId = c.id; }
+        sendButton.disabled = true; stopButton.hidden = false; chatAbort = new AbortController();
+        thread.insertAdjacentHTML("beforeend", renderThread([{ role: "user", content: text, createdAt: new Date().toISOString() }]).replace(/<p class="chat-empty">.*?<\/p>/, ""));
+        form.elements.content.value = "";
+        await apiRequest(`${base()}/${encodeURIComponent(chatConversationId)}/messages`, { method: "POST", body: { content: text, ...(model !== "auto" ? { model } : {}) }, signal: chatAbort.signal });
+      } catch (error) { errorLine.textContent = error.name === "AbortError" ? "Stopped. The question is saved; the answer was not received." : explainError(error.message); }
+      finally { sendButton.disabled = false; stopButton.hidden = true; chatAbort = null; await loadList().catch(() => {}); await loadThread(); }
+    });
+    await loadList(); await loadThread();
+  } catch (error) { root.innerHTML = `<section class="panel"><p>${escapeHtml(explainError(error.message))}</p></section>`; }
 }
 
 async function renderModels() {

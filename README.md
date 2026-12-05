@@ -1,133 +1,232 @@
 <p align="center">
-  <img src="docs/assets/brand/repository-banner.svg" alt="Free Online AI Platform brand banner" width="100%">
+  <img src="assets/brand/repository-banner.svg" alt="Free Online AI Platform: provider keys, gateways, local runtimes and access platforms routed through a free-first router to agents and apps" width="100%">
 </p>
 
-<h1 align="center"><img src="docs/assets/brand/free-ai-logo.svg" alt="Free Online AI Platform" width="520"></h1>
+<h1 align="center">Free Online AI Platform</h1>
+
+<p align="center"><strong>A self-hosted, free-first control plane that connects the AI model sources you already have, keeps routing inside a free-only policy, and runs agents on your projects.</strong></p>
 
 <p align="center">
-  <strong>One workspace for free AI models, providers, agents, projects and controlled execution.</strong>
-</p>
-
-<p align="center">
-  <a href="https://github.com/online-life/free-online-ai-platform/actions/workflows/ci.yml"><img src="https://github.com/online-life/free-online-ai-platform/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI workflow status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="Apache License 2.0"></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white" alt="Node.js 22 or newer">
+  <a href="https://github.com/online-life/free-online-ai-platform/actions/workflows/ci.yml"><img src="https://github.com/online-life/free-online-ai-platform/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white" alt="Node.js 22+">
   <img src="https://img.shields.io/badge/Release-Pre--release-orange" alt="Pre-release">
 </p>
 
-> **PRE-RELEASE — NOT PRODUCTION-CERTIFIED.** The current source contains an API, web console, PostgreSQL persistence, provider gateway foundations, a constrained agent/workflow engine, Linux-only execution Runtime, Docker Compose source-evaluation setup scripts and an unpublished npm CLI. An initial Electron desktop shell and cross-platform packaging workflow are now present; installers remain unsigned and are not yet production-certified. No stable release has been published. See [current release status](docs/STATUS.md).
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="#status">Status</a> ·
+  <a href="docs/architecture/README.md">Architecture</a> ·
+  <a href="docs/providers/catalog.md">Provider directory</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
 
-## Product identity
+> **Pre-release.** No stable version, npm package or signed installer is published. [Status](#status) says exactly what works, what is partial and what is not built. Nothing here has been verified against a real third-party service yet; connections are tested with mock upstreams only.
 
-- Product and project: **Free Online AI Platform**
-- npm package (planned; registry ownership not yet verified): `free-online-ai-platform`
-- Terminal command: `free-ai`
-- GitHub repository target: [online-life/free-online-ai-platform](https://github.com/online-life/free-online-ai-platform)
-- Copyright: **Copyright 2026 Mr. Joe**
-- License: **Apache-2.0**
+## Why
 
-The GitHub repository has been renamed successfully to [online-life/free-online-ai-platform](https://github.com/online-life/free-online-ai-platform). The npm package name is a separate registry resource: verify its availability and ownership in npm before attempting first publication. The package is not published yet.
+Free AI capacity is scattered across provider keys, gateways, access platforms and local runtimes, each with its own limits and terms. This platform gives you one place to connect them, see which models are really free, and route work only to eligible ones, without ever falling back to a paid model unnoticed.
 
-## What it is
+- **Free first.** Only model offers with verified free (or local) cost class are routed by default. Unknown, trial and paid offers are blocked, and a free route never silently falls back to paid.
+- **Paid is optional and separate.** Planned as its own section with its own opt-in, budget and accounting. Not built.
+- **Honest capacity.** It combines the legitimate free quotas you hold and reports measured usage only. It does not create accounts, rotate identities or chain gateways to evade quotas or terms.
+- **Your keys, your machine.** Keys are encrypted server-side and never returned to the browser.
 
-Free Online AI Platform is a self-hostable AI control plane for connecting eligible model providers, managing user-owned API credentials, selecting models under billing/privacy/quota policies, organizing projects and agents, and dispatching explicitly approved work to a restricted Runtime.
+## Screens
 
-It is designed to connect provider APIs and compatible AI gateways through controlled adapters. A connector or provider preset is not proof that every upstream model is free, available, or compatible.
-
-## Current implementation
-
-| Area | Current state |
+| Dark | Light |
 | --- | --- |
-| Identity and projects | First-owner bootstrap, sessions, tenant/project APIs and permission-checked project access |
-| Provider gateway | Generic OpenAI-compatible remote/local adapters and provider presets |
-| Model routing | Eligibility metadata, privacy and free/self-hosted policy foundations |
-| Usage and quotas | Provider usage metadata exists; a complete reconciled per-user/per-key quota ledger is not complete |
-| Agents and workflows | Constrained model-only workflow steps; tool bridge and full durable orchestration remain incomplete |
-| Runtime | Paired worker foundations, Linux workspace operations and explicitly approved Bubblewrap process execution |
-| Persistence | PostgreSQL and Prisma migrations |
-| Web | Responsive web console and public site |
-| Installation | Linux/macOS Bash and Windows PowerShell source-evaluation setup scripts for Docker Compose; stable npm installer is pending publication |
-| npm | Source CLI exists; npm publication and clean-host install verification are pending |
-| Desktop | Electron shell and Windows NSIS/macOS DMG+ZIP/Linux AppImage+DEB+RPM build targets; unsigned and awaiting clean-machine validation |
+| <img src="docs/images/console-signed-out-dark.png" alt="Signed-out console, dark theme"> | <img src="docs/images/console-signed-out-light.png" alt="Signed-out console, light theme"> |
 
-See [architecture](docs/ARCHITECTURE.md), [current status](docs/STATUS.md), and the [product expansion specification](docs/PRODUCT-EXPANSION-SPEC.md).
+<p align="center">
+  <img src="docs/images/console-signed-out-mobile-dark.png" alt="Signed-out console at 390 px width, dark theme" width="240">
+  &nbsp;
+  <img src="docs/images/console-signed-out-mobile-light.png" alt="Signed-out console at 390 px width, light theme" width="240">
+</p>
 
-## Provider ecosystem
+*Captured from the real web build in its signed-out state. Workspace screens need a running API and database; they are not mocked here.*
 
-Current presets include OpenRouter, Groq, DeepSeek, Cerebras, Mistral, Fireworks, NVIDIA NIM, xAI/Grok, Google AI Studio, Cloudflare Workers AI, FreeLLMAPI, OmniRoute, LiteLLM, Bifrost, Ollama, LM Studio, vLLM and SGLang. See [provider presets and gateway connectors](docs/integrations/PROVIDER-PRESETS.md). Most cloud providers currently use the generic OpenAI-compatible adapter; this is not a complete native integration for every provider.
+## Features
 
-The platform must classify every model offer independently as permanent free, limited free, trial, paid, self-hosted or unknown. Unknown pricing is never treated as free. Quotas, rate limits, regional access, terms and model availability are controlled by upstream providers.
+| Feature | Status |
+| --- | --- |
+| Owner bootstrap, sessions, roles, tenants, projects, audit | Implemented |
+| Encrypted provider keys with versioned key rotation | Implemented |
+| OpenAI-compatible gateway with free-only eligibility per model offer | Implemented, including SSE streaming (mock-tested) |
+| Automatic model selection with fallback (`POST /api/v1/projects/{id}/ai/execute`) | Implemented; fallback only on retryable errors and before any output |
+| Native Anthropic, Gemini, Cohere, Bedrock adapters | Implemented; mock-tested only, never run against the real services |
+| `/v1/messages` and `/v1/responses` compatibility endpoints | Implemented; mock-tested only |
+| Durable conversations API (`/api/v1/projects/{id}/conversations`, per user and project) | Implemented; unit-tested; migration `0018` never applied to a real database |
+| Project-scoped API tokens for the compatibility endpoints | Implemented; unit-tested; migration `0017` never applied to a real database |
+| Operator-declared provider quota ledger | Implemented; migration `0016` never applied to a real database |
+| **AI Ecosystem** screen: add, test, discover models, enable, edit, rotate key, disconnect | Implemented; mock-tested |
+| Per-model cost class and routing decision record | Implemented |
+| Provider directory (180 entries) with access-type separation and search API | Implemented; directory only |
+| Local runtime and coding-agent detection | Implemented; detect only, starts nothing |
+| Agents, workflow runs, approvals | Partial (model-only steps) |
+| Sandboxed execution runtime | Partial (Linux, Bubblewrap) |
+| Desktop shell (Electron) | Partial (unsigned, not published) |
+| Desktop app: bundled CLI, connect to a remote server, hardened Electron settings | Implemented; unit-tested; never built or run on any OS |
+| MCP server (`POST /p/{projectId}/v1/mcp`, one `chat` tool through the free-only router) | Implemented; unit-tested only |
+| Image generation through OpenAI-compatible endpoints (adapter operation `IMAGE`) | Implemented; mock-tested only; no console screen |
+| Audio, transcription, video, coding-agent execution, paid section | **Not built** |
 
-- [Provider setup and execution](docs/13-operations/provider-setup-and-execution.md)
-- [FreeLLMAPI integration](docs/integrations/FREELLMAPI.md)
-- [Gateway compatibility](docs/integrations/AI-GATEWAY-COMPATIBILITY.md)
-- [Provider ecosystem contracts](docs/PROVIDER-ECOSYSTEM-CONTRACTS.md)
+Full matrix with notes: [docs/overview/status.md](docs/overview/status.md).
 
-## Installation
+## Architecture
 
-The current installers provide a local-evaluation application stack and require Docker Compose v2.
-
-- **Linux:** Bash, Docker Engine, Docker Compose v2, Git and OpenSSL.
-- **macOS:** Bash, Docker Desktop, Docker Compose v2, Git and OpenSSL.
-- **Windows 10/11:** PowerShell 7, Docker Desktop, WSL 2/Linux containers and Git.
-
-Start with the [system installation guide](docs/getting-started/system-installation.md). Windows and macOS installation does not mean the execution Runtime is native on those platforms; the current sandbox implementation is Linux-only.
-
-### npm CLI — publication pending
-
-The planned package is `free-online-ai-platform`, exposing the `free-ai` command. The package is not published yet. After verifying npm name availability/ownership and completing the stable-release gates, the intended commands are:
-
-```bash
-npm install --global free-online-ai-platform
-free-ai doctor
-free-ai install
+```mermaid
+flowchart LR
+  subgraph Clients
+    W[Web console]
+    D[Desktop shell]
+    C[free-ai CLI]
+  end
+  subgraph Platform["Modular monolith"]
+    A[API]
+    G[Unified gateway<br/>free-only policy]
+    S[(PostgreSQL<br/>RLS + audit)]
+    R[Runtime sandbox]
+  end
+  subgraph Sources["Model sources"]
+    K[Provider keys]
+    GW[Gateways]
+    L[Local runtimes]
+    P[Access platforms]
+  end
+  W --> A
+  D --> A
+  C --> A
+  A --> S
+  A --> G
+  A --> R
+  G --> K
+  G --> GW
+  G --> L
+  G --> P
 ```
 
-One-time CLI help:
+More: [architecture](docs/architecture/README.md) · [free-first routing](docs/architecture/routing.md) · [security architecture](docs/security/README.md).
+
+![Platform ecosystem](docs/diagrams/platform-ecosystem.svg)
+
+## Ecosystem
+
+The directory classifies **180 services** into access types so a key-issuing provider is never confused with a gateway or a local runtime. A directory entry is information, **not support**: support means a connection that passed a real test.
+
+| Access type | Count | Examples |
+| --- | ---: | --- |
+| Providers that issue you an API key | 92 | OpenAI, Groq, Mistral, DeepSeek, OpenRouter, Together AI |
+| Access platforms | 1 | OpenCode Zen |
+| Gateway software you run | 42 | FreeLLMAPI, LiteLLM, OmniRoute, Bifrost |
+| Local model servers | 11 | Ollama, LM Studio, vLLM, llama.cpp |
+| Coding clients | 17 | Claude Code, Codex CLI, Cline, Goose |
+| API-management and MCP gateways | 6 | Kong AI Gateway, Tyk, MCP Context Forge |
+| Unclassified | 11 | AI Horde, GitHub Models, Pollinations |
+
+19 entries have a ready-made connection preset for the generic OpenAI-compatible adapter. Browse everything: [docs/providers/catalog.md](docs/providers/catalog.md), or on a running instance `GET /api/v1/catalog/providers?accessModel=PLATFORM_ACCESS&q=zen`.
+
+### Model routing
+
+Requests name an explicit provider and model; the gateway authenticates, checks the free-only policy and provider health, calls the adapter and records the decision. Details and diagram: [docs/architecture/routing.md](docs/architecture/routing.md). Automatic selection and fallback exist; budgets are not built.
+
+### Gateways, local models, API keys
+
+- [Gateways](docs/gateways/README.md): FreeLLMAPI, LiteLLM, OmniRoute, Bifrost and other OpenAI-compatible gateways. You run them; the platform never installs or starts them.
+- [Local models](docs/local-models/README.md): Ollama, LM Studio, vLLM and others on loopback ports; detection only.
+- [API keys](docs/security/README.md#credential-handling): typed once, encrypted with AES-256-GCM, never returned.
+- [Coding agents](docs/coding-agents/README.md): detection only. [Media](docs/media/README.md) and [MCP](docs/mcp/README.md): planned.
+
+## Quick start
+
+Requirements: Node.js 22+, Git, Docker with Compose v2. Linux/macOS also OpenSSL; Windows PowerShell 7 and WSL 2.
 
 ```bash
-npx free-online-ai-platform --help
+git clone https://github.com/online-life/free-online-ai-platform.git
+cd free-online-ai-platform
+./scripts/free-ai start          # first run sets up secrets and starts services; Windows: ./scripts/free-ai.ps1 start
+./scripts/free-ai url            # prints the web console address
 ```
 
-Do not run these install commands until the package is visible in the public npm registry. See [npm CLI distribution](docs/NPM-CLI.md).
+The first start writes a private `.env` with the bootstrap token and encryption key. **Back it up with PostgreSQL before upgrading.** Open the console and follow [First use](docs/getting-started/first-use.md): create the owner, enable external systems, connect and test a gateway or local runtime, enable it.
 
-## Desktop application
+CLI commands: `install`, `start`, `stop`, `restart`, `status`, `doctor`, `logs`, `backup`, `config`, `url`, `api-url`, `version`, `update`, `uninstall`, `help`.
 
-An initial Electron desktop shell is available in source at `apps/desktop`, with a CI matrix for Windows NSIS, macOS DMG/ZIP and Linux AppImage/DEB/RPM packaging. The shell bootstraps the `free-ai` npm CLI (Node.js 22+ and npm required), then manages the local Docker Compose installation. New local installs use a per-user Compose project, isolated PostgreSQL volume and dynamically allocated loopback ports; `free-ai url` and `free-ai api-url` report the assigned endpoints. CI artifacts are unsigned; secure OS credential storage, code signing/notarization, auto-update/rollback and clean-machine smoke checks remain release blockers. See the [desktop guide](apps/desktop/README.md).
+- **npm:** package `free-online-ai-platform` / command `free-ai` is **not published**; do not run the global install yet.
+- **Desktop shell:** `apps/desktop` (Electron; NSIS, DMG/ZIP, AppImage/DEB/RPM configured). Unsigned, not built or published. See [installation](docs/installation/README.md#desktop-shell).
+- **From source:** see [Development](docs/development/README.md).
 
-## Security and data ownership
+## Configuration
 
-- Provider credentials are stored server-side; raw secrets must never be exposed to browser code or logs.
-- Every model request must pass the central gateway and model eligibility/policy checks.
-- Paid, trial and unknown-billing routes must not be silently counted as free.
-- Runtime operations require scoped authorization and explicit approval.
-- Never use account creation, credential rotation or gateway chaining to evade provider quotas, identity checks or terms.
-- Back up PostgreSQL and the exact encryption master key before upgrades.
+Copy `.env.example` (local) or `.env.docker.example` (Compose). Provider API keys never go in files; add them in the console.
 
-Read [security policy](SECURITY.md), [privacy policy](PRIVACY.md), and [threat model](docs/20-security/threat-model.md).
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection |
+| `BOOTSTRAP_TOKEN` | One-time token for the first owner |
+| `SECRETS_MASTER_KEY` | Base64 of 32 random bytes; encrypts stored keys |
+| `SECRETS_KEY_VERSION`, `SECRETS_KEYRING`, `SECRETS_ACTIVE_KEY_VERSION` | Versioning and rotation |
+| `API_HOST`, `API_PORT`, `WEB_HOST`, `WEB_PORT`, `WEB_ORIGIN`, `API_BASE_URL` | Addresses and origins |
+| `LOG_LEVEL` | `info` by default |
 
-## Release and distribution
+All variables: [docs/configuration](docs/configuration/README.md).
 
-The release pipeline is designed around a version-matched Git tag, a reproducible source archive, SHA-256 verification, a draft GitHub Release, and npm Trusted Publishing through GitHub Actions OIDC. A published npm package requires the npm-side trusted publisher to be configured for the exact repository, workflow filename and GitHub environment. npm provenance is generated by trusted publishing; a source archive checksum is not a publisher signature.
+## Security
 
-No stable release is published. Do not create a release tag or publish the package until npm package ownership, clean-host installation, platform validation, release evidence and all applicable production gates are complete.
+- Keys are encrypted server-side, never returned to the browser, logs or audit records.
+- Tenant isolation with PostgreSQL row-level security; append-only audit log.
+- Sessions with CSRF protection; role-based permissions; every model request goes through the gateway policy.
+- Execution runs in a sandbox with scoped authorization and approval.
 
-See [npm CLI release guide](docs/NPM-CLI.md) and [current release status](docs/STATUS.md).
+Details and limits: [docs/security](docs/security/README.md). Report vulnerabilities per [SECURITY.md](SECURITY.md); data handling in [PRIVACY.md](PRIVACY.md).
+
+## Development and tests
+
+```bash
+pnpm install --frozen-lockfile
+pnpm typecheck && pnpm web:typecheck && pnpm runtime:typecheck
+pnpm test                        # focused security, permission, secret-leak and integration tests (mock based)
+```
+
+Optional PostgreSQL runs (also `pnpm acceptance:rls`, `pnpm acceptance:quota`; see [migrations](docs/development/migrations.md)) against a dedicated empty `*_acceptance` PostgreSQL database: `pnpm acceptance:ecosystem` and `pnpm acceptance:ecosystem-browser` (needs `playwright`). Both use a loopback mock upstream only. See [Development](docs/development/README.md).
+
+## Status
+
+| Area | State |
+| --- | --- |
+| Owner bootstrap, sessions, roles, tenants, projects, audit | Implemented |
+| Encrypted provider keys, key rotation | Implemented (no re-encryption tool for existing rows) |
+| OpenAI-compatible gateway, free-only eligibility | Implemented; streaming mock-tested |
+| Provider directory, integration records, cost classes | Implemented; no vendor verification |
+| AI Ecosystem screen, detection, routing decision record | Implemented; mock-tested only; never run against a real FreeLLMAPI, Ollama, etc. |
+| Agents, workflow runs, approvals | Constrained model-only steps |
+| Execution runtime (Bubblewrap) | Linux only |
+| Web console | Partial; no chat window |
+| Declared limits and measured usage per connection (AI Ecosystem → card) | Implemented; unit-tested rendering; not run against a live API |
+| Audio, transcription, video | Not built |
+| MCP client library (allow-listed tools, SSRF-guarded; mock-tested) | Implemented |
+| MCP server registry API (per-project servers, stored tool allow-lists; mock-tested) | Implemented; no console screen |
+| MCP registry screen, per-call approvals, authenticated MCP servers | Not built |
+| `free-ai chat` one-shot prompt through a running platform with a project API token | Implemented; tested against a mock server |
+| Chat page in the web console and desktop app (persistent conversations) | Implemented; rendering unit-tested; not run against a live API; no streaming, attachments or export |
+| Interactive terminal chat | Not built |
+| Paid section | Policy decided; not built |
+| Automatic setup of agents, skills, environment variables | Not built |
+| Signed installers, npm publication, auto-update | Not done |
+
+## Roadmap
+
+In order of dependency, subject to owner approval of each slice: verify the first gateway, local runtime and native adapters against real instances; budgets; durable conversations; coding-agent execution; media; MCP client and tool permissions; the separate paid section; signed installers and npm publication.
+
+## Contributing
+
+See [docs/contributing](docs/contributing/README.md). Keep changes small, never commit secrets, and report only what you actually ran.
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
-- [Installation](docs/getting-started/system-installation.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Provider operations](docs/13-operations/provider-setup-and-execution.md)
-- [Security](SECURITY.md)
-- [Acceptable use policy](ACCEPTABLE-USE.md)
-- [Privacy](PRIVACY.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Contributing](CONTRIBUTING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Security reporting policy](SECURITY.md)
+[Documentation index](docs/README.md) · [Brand and design system](docs/branding/README.md) · [API](docs/api/README.md) · [Troubleshooting](docs/troubleshooting/README.md)
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). Copyright 2026 Mr. Joe. The license permits use, modification and redistribution subject to its terms and required notices; it does not grant rights to project trademarks or imply endorsement. See [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 Mr. Joe.

@@ -1,6 +1,17 @@
 import { z } from "zod";
 import { ProviderOfferMetadataSchema } from "./provider-ecosystem.schemas";
 import { isIP } from "node:net";
+import { safeQuery, SYSTEM_FLAVORS } from "./gateway-systems";
+
+function validateSystemMetadata(metadata: Record<string, unknown> | undefined, context: z.RefinementCtx) {
+  if (!metadata) return;
+  if ("gatewayFlavor" in metadata && (typeof metadata.gatewayFlavor !== "string" || !SYSTEM_FLAVORS.has(metadata.gatewayFlavor))) {
+    context.addIssue({ code: "custom", path: ["metadata", "gatewayFlavor"], message: "Unknown gateway flavor" });
+  }
+  if ("discoveryQuery" in metadata && !safeQuery(metadata.discoveryQuery)) {
+    context.addIssue({ code: "custom", path: ["metadata", "discoveryQuery"], message: "Discovery query must be up to 5 simple name/value pairs" });
+  }
+}
 
 export const ProviderStatusSchema = z.enum([
   "ACTIVE", "DISABLED", "DEGRADED", "SUSPENDED",
@@ -15,10 +26,13 @@ export const ProviderFreeTierStatusSchema = z.enum([
   "VERIFIED_FREE", "VERIFIED_LIMITED", "TRIAL", "PAID", "UNKNOWN",
 ]);
 
+/** Vendor-native connectors. They are remote-only: local endpoints are rejected for them. */
+export const NATIVE_PROVIDER_TYPES = ["ANTHROPIC", "GOOGLE_GEMINI", "COHERE", "AMAZON_BEDROCK"] as const;
+
 const ProviderDefinitionFieldsSchema = z.object({
   key: z.string().min(2).max(100).regex(/^[a-z0-9._-]+$/),
   name: z.string().min(2).max(160),
-  providerType: z.enum(["OPENAI_COMPATIBLE", "LOCAL_OPENAI_COMPATIBLE"]),
+  providerType: z.enum(["OPENAI_COMPATIBLE", "LOCAL_OPENAI_COMPATIBLE", ...NATIVE_PROVIDER_TYPES]),
   baseUrl: z.string().url().superRefine((value, context) => {
     let url: URL;
     try {
@@ -52,6 +66,7 @@ const ProviderDefinitionFieldsSchema = z.object({
 }).strict();
 
 export const ProviderDefinitionSchema = ProviderDefinitionFieldsSchema.superRefine((definition, context) => {
+  validateSystemMetadata(definition.metadata, context);
   const localEndpoint = isLocalProviderEndpoint(definition.baseUrl);
   if (definition.providerType === "LOCAL_OPENAI_COMPATIBLE" && !localEndpoint) {
     context.addIssue({ code: "custom", path: ["baseUrl"], message: "Local provider endpoints must use loopback or the Docker host gateway" });
@@ -69,16 +84,25 @@ export function isLocalProviderEndpoint(value: string): boolean {
   return isIP(hostname) === 4 && hostname.startsWith("127.");
 }
 
-export const ProviderUpdateSchema = ProviderDefinitionFieldsSchema
-  .omit({ apiKey: true })
+// A PATCH must change only the fields it names. zod 4 applies `.default()` even
+// under `.partial()`, which would silently reset metadata, billing and timeouts
+// on every edit, so the defaults are removed before the fields become optional.
+const ProviderUpdateFields = Object.fromEntries(
+  Object.entries(ProviderDefinitionFieldsSchema.omit({ apiKey: true }).shape).map(
+    ([name, field]) => [name, field instanceof z.ZodDefault ? field.removeDefault() : field],
+  ),
+) as unknown as Omit<typeof ProviderDefinitionFieldsSchema.shape, "apiKey">;
+
+export const ProviderUpdateSchema = z.object(ProviderUpdateFields)
   .partial()
   .strict()
   .superRefine((value, context) => {
     if (!Object.keys(value).length) context.addIssue({ code: "custom", message: "At least one provider field is required" });
+    validateSystemMetadata(value.metadata, context);
     if (value.providerType === "LOCAL_OPENAI_COMPATIBLE" && value.baseUrl && !isLocalProviderEndpoint(value.baseUrl)) {
       context.addIssue({ code: "custom", path: ["baseUrl"], message: "Local provider endpoints must use loopback or the Docker host gateway" });
     }
-    if (value.providerType === "OPENAI_COMPATIBLE" && value.baseUrl && isLocalProviderEndpoint(value.baseUrl)) {
+    if (value.providerType !== undefined && value.providerType !== "LOCAL_OPENAI_COMPATIBLE" && value.baseUrl && isLocalProviderEndpoint(value.baseUrl)) {
       context.addIssue({ code: "custom", path: ["baseUrl"], message: "Local endpoints require an explicit local provider connector" });
     }
   });
@@ -87,7 +111,7 @@ export const GatewayRequestSchema = z.object({
   providerKey: z.string().min(1),
   modelKey: z.string().min(1),
   operation: z.enum([
-    "CHAT", "EMBEDDINGS", "IMAGE", "AUDIO", "STRUCTURED",
+    "CHAT", "EMBEDDINGS", "IMAGE", "STRUCTURED",
   ]),
   messages: z.array(z.object({
     role: z.enum(["system", "user", "assistant", "tool"]),
