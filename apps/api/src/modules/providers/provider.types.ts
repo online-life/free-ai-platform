@@ -17,6 +17,13 @@ export interface ProviderRecord {
   authenticationType: "BEARER" | "NONE";
   customHeaders: Record<string, string>;
   healthStatus: "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN";
+  /** Declared (or legacy preset) system flavor; null when the connection is not a recognised system. */
+  gatewayFlavor?: string | null | undefined;
+  aggregatorGateway?: boolean | undefined;
+  /** Fail closed: true only for a declared local runtime. */
+  selfHostedOffersAllowed?: boolean | undefined;
+  discoveryQuery?: Record<string, string> | undefined;
+  usageSnapshotSupported?: boolean | undefined;
 }
 
 export interface ProviderModelRecord {
@@ -48,6 +55,11 @@ export interface FreeLLMAPIUsageSnapshot {
   }>;
 }
 
+/** Normalized streaming output, identical for every adapter. Contains no credentials. */
+export type ProviderStreamEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; finishReason?: string; providerRequestId?: string; usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number } };
+
 export interface ProviderAdapter {
   readonly providerKey: string;
   supports(operation: string): boolean;
@@ -55,6 +67,8 @@ export interface ProviderAdapter {
     request: ProviderExecutionRequest,
     credential: string,
   ): Promise<ProviderExecutionResult>;
+  /** Streaming chat. Only adapters that implement it advertise the "CHAT_STREAM" operation in supports(). */
+  executeStream?(request: ProviderExecutionRequest, credential: string): AsyncIterable<ProviderStreamEvent>;
   discoverModels?(credential: string, signal?: AbortSignal): Promise<string[]>;
   getUsage?(credential: string, signal?: AbortSignal): Promise<FreeLLMAPIUsageSnapshot>;
 }

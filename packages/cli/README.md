@@ -33,7 +33,9 @@ The CLI provides a verified-release bootstrap path and delegates lifecycle comma
 
 No stable release is currently published. Consequently, `free-ai install` fails safely until the release archive and checksum are available. Release-archive upgrades are deliberately disabled until a transactional migration/rollback flow is implemented and accepted.
 
-Commands: `install`, `start`, `stop`, `restart`, `status`, `doctor`, `logs`, `backup`, `config`, `url`, `api-url`, `version`, `update`, `uninstall`, `help`.
+Commands: `install`, `start`, `stop`, `restart`, `status`, `doctor`, `logs`, `backup`, `config`, `url`, `api-url`, `version`, `update`, `uninstall`, `help`, plus `chat <prompt> [--model auto|<provider>/<model>]`.
+
+`chat` sends one prompt to a running platform through the free-only router. It reads `FREE_AI_API_URL` (default `http://127.0.0.1:3000`), `FREE_AI_PROJECT_ID` and `FREE_AI_PROJECT_TOKEN` (a project API token) from the environment, never from arguments, and refuses plain HTTP to non-loopback hosts.
 
 ## Security
 
@@ -43,4 +45,4 @@ Commands: `install`, `start`, `stop`, `restart`, `status`, `doctor`, `logs`, `ba
 - The archive checksum detects transfer corruption; it is not a cryptographic publisher signature. Signed release provenance and SBOM are still required before a stable production release.
 - The CLI requires Node.js 22+. The running Dockerized platform does not depend on the CLI process remaining installed.
 
-See the [main repository](https://github.com/online-life/free-online-ai-platform), [installation guide](https://github.com/online-life/free-online-ai-platform/blob/main/docs/getting-started/system-installation.md), and [current release status](https://github.com/online-life/free-online-ai-platform/blob/main/docs/STATUS.md).
+See the [main repository](https://github.com/online-life/free-online-ai-platform) for installation, configuration and release status.

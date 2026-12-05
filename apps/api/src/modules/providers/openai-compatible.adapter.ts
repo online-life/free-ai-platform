@@ -2,19 +2,18 @@ import type {
   ProviderAdapter,
   ProviderExecutionRequest,
   ProviderExecutionResult,
+  ProviderStreamEvent,
   FreeLLMAPIUsageSnapshot,
 } from "./provider.types";
-import { lookup } from "node:dns/promises";
-import { request as httpRequest } from "node:http";
-import { request as httpsRequest } from "node:https";
-import { isIP } from "node:net";
-import type { LookupFunction } from "node:net";
-
-type FetchLike = typeof fetch;
+import {
+  array, defaultResolveHost, isDockerHostGateway, isLoopbackHost, isRecord, object,
+  requestPinnedDestination, resolveSafeProviderDestination, SafeHttpClient,
+} from "./safe-http";
+import type { FetchLike } from "./safe-http";
 
 export class OpenAICompatibleAdapter implements ProviderAdapter {
   readonly providerKey: string;
-  private readonly operations = new Set(["CHAT", "STRUCTURED", "EMBEDDINGS"]);
+  private readonly operations = new Set(["CHAT", "STRUCTURED", "EMBEDDINGS", "CHAT_STREAM", "IMAGE"]);
   private readonly baseUrl: URL;
 
   constructor(
@@ -26,9 +25,9 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
       customHeaders?: Record<string, string>;
       allowLocal?: boolean;
       modelDiscoveryQuery?: Record<string, string>;
+      usageSnapshot?: boolean;
     } = {},
-    private readonly resolveHost: (hostname: string) => Promise<string[]> = async (hostname) =>
-      (await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address),
+    private readonly resolveHost: (hostname: string) => Promise<string[]> = defaultResolveHost,
   ) {
     if (!/^[a-z0-9._-]{2,100}$/.test(providerKey)) {
       throw new Error("PROVIDER_KEY_INVALID");
@@ -84,6 +83,22 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
       };
     }
 
+    if (request.operation === "IMAGE") {
+      if (typeof request.input !== "string" || !request.input.trim() || request.input.length > 4000) throw new Error("PROVIDER_INPUT_REQUIRED");
+      const body: Record<string, unknown> = { model: request.model, prompt: request.input };
+      const p = request.parameters;
+      for (const key of Object.keys(p)) if (!["n", "size", "response_format", "quality", "style"].includes(key)) throw new Error("PROVIDER_PARAMETER_UNSUPPORTED");
+      if (p.n !== undefined) { if (typeof p.n !== "number" || !Number.isInteger(p.n) || p.n < 1 || p.n > 4) throw new Error("PROVIDER_PARAMETER_UNSUPPORTED"); body.n = p.n; }
+      if (p.size !== undefined) { if (typeof p.size !== "string" || !/^\d{2,4}x\d{2,4}$/.test(p.size)) throw new Error("PROVIDER_PARAMETER_UNSUPPORTED"); body.size = p.size; }
+      if (p.response_format !== undefined) { if (p.response_format !== "url" && p.response_format !== "b64_json") throw new Error("PROVIDER_PARAMETER_UNSUPPORTED"); body.response_format = p.response_format; }
+      for (const key of ["quality", "style"]) if (p[key] !== undefined) { if (typeof p[key] !== "string" || !/^[a-z0-9_-]{1,30}$/i.test(p[key] as string)) throw new Error("PROVIDER_PARAMETER_UNSUPPORTED"); body[key] = p[key]; }
+      const envelope = await this.request("images/generations", body, credential, request.signal);
+      const images = array(envelope.payload.data).map((item) => { const o = object(item); return typeof o.b64_json === "string" ? { b64_json: o.b64_json } : typeof o.url === "string" ? { url: o.url } : null; }).filter(Boolean);
+      if (!images.length) throw new Error("PROVIDER_RESPONSE_INVALID");
+      const routing = normalizeRoutingMetadata(envelope.headers);
+      return { output: images, ...(routing ? { routing } : {}) };
+    }
+
     if (request.operation === "EMBEDDINGS") {
       if (request.input === undefined) throw new Error("PROVIDER_INPUT_REQUIRED");
       const envelope = await this.request("embeddings", {
@@ -106,6 +121,31 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
     throw new Error("PROVIDER_OPERATION_UNSUPPORTED");
   }
 
+  async *executeStream(request: ProviderExecutionRequest, credential: string): AsyncGenerator<ProviderStreamEvent> {
+    if (this.options.authenticationType !== "NONE" && !credential.trim()) throw new Error("PROVIDER_CREDENTIAL_MISSING");
+    if (!request.messages?.length) throw new Error("PROVIDER_MESSAGES_REQUIRED");
+    const http = new SafeHttpClient({ allowLocal: this.options.allowLocal === true, fetcher: this.fetcher, resolveHost: this.resolveHost, timeoutMs: 120_000 });
+    const headers = {
+      ...this.options.customHeaders,
+      ...(this.options.authenticationType === "NONE" ? {} : { authorization: `Bearer ${credential}` }),
+    };
+    const url = new URL(`${this.baseUrl.toString().replace(/\/$/, "")}/chat/completions`);
+    let finish: string | undefined; let id: string | undefined; let usage: ProviderExecutionResult["usage"];
+    for await (const event of http.sse(url, headers, { model: request.model, messages: request.messages, ...request.parameters, stream: true, stream_options: { include_usage: true } }, request.signal)) {
+      if (event.data === "[DONE]") break;
+      let chunk: Record<string, unknown>;
+      try { chunk = object(JSON.parse(event.data) as unknown); } catch { continue; }
+      if (typeof chunk.id === "string") id = chunk.id;
+      const choice = object(array(chunk.choices)[0]);
+      const delta = object(choice.delta).content;
+      if (typeof delta === "string" && delta) yield { type: "delta", text: delta };
+      if (typeof choice.finish_reason === "string") finish = choice.finish_reason;
+      const u = numericUsage(object(chunk.usage));
+      if (u) usage = u;
+    }
+    yield { type: "done", ...(finish ? { finishReason: finish } : {}), ...(id ? { providerRequestId: id } : {}), ...(usage ? { usage } : {}) };
+  }
+
   supports(operation: string): boolean {
     return this.operations.has(operation);
   }
@@ -123,8 +163,15 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
   }
 
   async getUsage(credential: string, signal?: AbortSignal): Promise<FreeLLMAPIUsageSnapshot> {
-    if (this.providerKey !== "freellmapi") throw new Error("PROVIDER_USAGE_UNSUPPORTED");
-    const envelope = await this.request("usage", undefined, credential, signal, "GET");
+    if (this.options.usageSnapshot !== true) throw new Error("PROVIDER_USAGE_UNSUPPORTED");
+    let envelope;
+    try {
+      envelope = await this.request("usage", undefined, credential, signal, "GET");
+    } catch (error) {
+      // Public FreeLLMAPI releases do not document this endpoint: a rejection means "not offered", not a failure.
+      if (error instanceof Error && error.message === "PROVIDER_REQUEST_REJECTED") throw new Error("PROVIDER_USAGE_UNSUPPORTED");
+      throw error;
+    }
     return parseFreeLLMAPIUsage(envelope.payload);
   }
 
@@ -195,126 +242,6 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
   }
 }
 
-async function resolveSafeProviderDestination(
-  url: URL,
-  resolver: (hostname: string) => Promise<string[]>,
-  allowLocal: boolean,
-): Promise<string[]> {
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (isLoopbackHost(host)) {
-    if (!allowLocal) throw new Error("PROVIDER_DESTINATION_NOT_ALLOWED");
-    return [host === "localhost" || host.endsWith(".localhost") ? "127.0.0.1" : host];
-  }
-  if (isDockerHostGateway(host)) {
-    if (!allowLocal) throw new Error("PROVIDER_DESTINATION_NOT_ALLOWED");
-    const addresses = await resolver(host);
-    if (!addresses.length || addresses.some((address) => !isPrivateAddress(address))) {
-      throw new Error("PROVIDER_DESTINATION_NOT_ALLOWED");
-    }
-    return addresses;
-  }
-  const addresses = isIP(host) ? [host] : await resolver(host);
-  if (!addresses.length || addresses.some((address) => !isPublicAddress(address))) {
-    throw new Error("PROVIDER_DESTINATION_NOT_ALLOWED");
-  }
-  return addresses;
-}
-
-async function requestPinnedDestination(
-  url: URL,
-  address: string,
-  method: "GET" | "POST",
-  headers: Record<string, string>,
-  body: string | undefined,
-  signal: AbortSignal,
-): Promise<{ status: number; body: string; headers: Record<string, string> }> {
-  const request = url.protocol === "https:" ? httpsRequest : httpRequest;
-  const pinnedLookup: LookupFunction = (_hostname, options, callback) => {
-    const family = isIP(address);
-    if (options.all) callback(null, [{ address, family }]);
-    else callback(null, address, family);
-  };
-  return await new Promise((resolve, reject) => {
-    const requestOptions = { method, headers, lookup: pinnedLookup, agent: false, signal, timeout: 15_000 };
-    const outgoing = request(url, requestOptions, (incoming) => {
-      const chunks: Buffer[] = [];
-      let bytes = 0;
-      incoming.on("data", (chunk: Buffer | string) => {
-        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        bytes += buffer.length;
-        if (bytes > 5 * 1024 * 1024) {
-          incoming.destroy(new Error("PROVIDER_RESPONSE_TOO_LARGE"));
-          return;
-        }
-        chunks.push(buffer);
-      });
-      incoming.once("error", reject);
-      incoming.once("end", () => {
-        const responseHeaders = Object.fromEntries(
-          Object.entries(incoming.headers).flatMap(([name, value]) => {
-            if (typeof value === "string") return [[name, value]];
-            if (Array.isArray(value)) return [[name, value.join(",")]];
-            return [];
-          }),
-        );
-        resolve({ status: incoming.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8"), headers: responseHeaders });
-      });
-    });
-    outgoing.once("error", reject);
-    outgoing.once("timeout", () => outgoing.destroy(new Error("PROVIDER_TIMEOUT")));
-    if (body !== undefined) outgoing.write(body);
-    outgoing.end();
-  });
-}
-
-function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host === "::1") return true;
-  return isIP(host) === 4 && host.startsWith("127.");
-}
-
-function isDockerHostGateway(hostname: string): boolean {
-  return hostname.replace(/^\[|\]$/g, "").toLowerCase() === "host.docker.internal";
-}
-
-function isPrivateAddress(address: string): boolean {
-  const version = isIP(address);
-  if (version === 4) {
-    const [a = 0, b = 0] = address.split(".").map(Number);
-    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  }
-  if (version === 6) {
-    const normalized = address.toLowerCase();
-    return normalized.startsWith("fc") || normalized.startsWith("fd");
-  }
-  return false;
-}
-
-function isPublicAddress(address: string): boolean {
-  const version = isIP(address);
-  if (version === 4) {
-    const octets = address.split(".").map(Number);
-    const [a = 0, b = 0, c = 0] = octets;
-    return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 192 && b === 0) ||
-      (a === 192 && b === 88 && c === 99) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      (a === 198 && b === 51 && c === 100) ||
-      (a === 203 && b === 0 && c === 113));
-  }
-  if (version === 6) {
-    const normalized = address.toLowerCase();
-    return (normalized.startsWith("2") || normalized.startsWith("3")) &&
-      !normalized.startsWith("2001:db8:") &&
-      !normalized.startsWith("2001:10:");
-  }
-  return false;
-}
-
 function parseFreeLLMAPIUsage(value: Record<string, unknown>): FreeLLMAPIUsageSnapshot {
   const month = value.month, resetsAt = value.resetsAt, requests = value.requests, tokens = value.tokens;
   if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
@@ -346,18 +273,6 @@ function parseFreeLLMAPIUsage(value: Record<string, unknown>): FreeLLMAPIUsageSn
     };
   });
   return { month, resetsAt, requests: requests as number, tokens: tokens as number, byPlatform, byKey };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function object(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : {};
-}
-
-function array(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
 }
 
 function numericUsage(usage: Record<string, unknown>) {

@@ -1,44 +1,16 @@
 # Contributing
 
-Thank you for helping improve Free Online AI Platform. This repository is under active development and is not production-ready.
+This repository is under active development and is not production-certified.
 
-## Before contributing
+Start with the [contributor guide](docs/contributing/README.md), then review [engineering and development guidance](docs/development/README.md), [architecture](docs/architecture/README.md), and the [security policy](SECURITY.md).
 
-- Read `AGENTS.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`, and `docs/SECURITY.md`.
-- Search existing issues and proposals before starting unrelated work.
-- Use the relevant technical specification and acceptance criteria before implementation.
-- Do not introduce secrets, private infrastructure details, or machine-specific paths.
+## Contribution requirements
 
-## Development setup
+- Keep changes focused, reviewable and reversible.
+- Do not commit credentials, private infrastructure details or machine-specific secrets.
+- Add or update tests for behavior changes and use disposable databases for migration acceptance tests.
+- Report only checks that were actually executed; distinguish mocks from real upstream verification.
+- Document security-sensitive behavior, permissions, tenant boundaries and known limitations.
+- Do not publish packages, create stable releases or deploy production services without maintainer authorization.
 
-Requirements:
-
-- Node.js 22 or newer
-- pnpm 9
-- PostgreSQL for running the local application and database operations
-
-Install dependencies and run local checks:
-
-```bash
-pnpm install --frozen-lockfile
-pnpm prisma:validate
-pnpm typecheck
-pnpm web:typecheck
-pnpm api:build
-pnpm web:build
-pnpm audit --prod --audit-level=high
-```
-
-The repository intentionally contains no automated test suite by product-owner direction. CI currently validates builds, type/static checks, security scans, dependency audit, installer syntax, and Compose configuration only. Use a disposable database for any manual migration or operational validation; never use production or valuable data.
-
-## Pull requests
-
-- Keep changes focused and reversible.
-- Document behavior changes and their manual acceptance evidence.
-- Do not claim checks or runtime scenarios that were not executed.
-- Document security-sensitive behavior and known limitations.
-- Use clear commit messages and include validation evidence in the pull request.
-
-## Security
-
-Do not report vulnerabilities in public issues. Follow `SECURITY.md`.
+For vulnerabilities, follow [SECURITY.md](SECURITY.md); do not disclose exploit details in public issues.

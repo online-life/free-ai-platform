@@ -3,6 +3,8 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { z, ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma, disconnectDatabase } from "./infrastructure/database/prisma";
+import { defaultMcpRegistryService } from "./modules/mcp/mcp-registry.service";
+import { defaultProjectTokenService, isProjectToken } from "./modules/authentication/project-api-token.service";
 import { authenticateRequest, readCookie } from "./middleware/authentication.middleware";
 import { IdentityService } from "./modules/identity/identity.service";
 import { AuthenticationService } from "./modules/authentication/authentication.service";
@@ -24,6 +26,11 @@ import { WorkflowEngineService } from "./modules/workflows/workflow-engine.servi
 import { WorkflowApprovalService } from "./modules/workflows/workflow-approval.service";
 import { RuntimeManagementService } from "./modules/execution/runtime-management.service";
 import { AuditService } from "./modules/audit/audit.service";
+import { EcosystemService, PrismaEcosystemReader } from "./modules/ecosystem";
+import { CatalogService, ACCESS_MODELS, CATALOG_CATEGORIES, CONNECTOR_STATES, SYSTEM_TYPES, INTEGRATION_STATUSES, KEY_REQUIREMENTS } from "./modules/catalog";
+import { ConversationService, PrismaConversationStore } from "./modules/conversations/conversation.service";
+import { handleMcp } from "./modules/mcp/mcp-server";
+import { runCompat } from "./modules/providers/compat-handler";
 import { withTenantTransaction } from "./infrastructure/database/transaction";
 
 const identity = new IdentityService();
@@ -31,11 +38,16 @@ const authentication = new AuthenticationService();
 const projects = new ProjectService();
 const tasks = new TasksService();
 const providerRuntime = createProviderRuntime();
+const projectTokens = defaultProjectTokenService();
+const mcpRegistry = defaultMcpRegistryService();
+const conversations = new ConversationService(new PrismaConversationStore(), providerRuntime.router);
 const providers = providerRuntime.management;
+const catalog = new CatalogService();
 const modelRepository = new PrismaModelRepository();
 const modelSelection = providerRuntime.modelSelection;
 const providerRouter = providerRuntime.router;
 const authorization = new AuthorizationService();
+const ecosystem = new EcosystemService(new PrismaEcosystemReader(), authorization);
 const agentRepository = new PrismaAgentRepository();
 const agentRegistry = new AgentRegistryService(agentRepository);
 const agentEvaluation = new AgentEvaluationService(agentRepository);
@@ -88,14 +100,22 @@ const openApi = {
       get: { security: [{ bearerAuth: [] }], summary: "List project tasks", responses: { "200": { description: "Task list" } } },
       post: { security: [{ bearerAuth: [] }], summary: "Create a project task", responses: { "201": { description: "Task created" } } },
     },
+    "/api/v1/catalog/providers": { get: { security: [{ bearerAuth: [] }], summary: "Search the provider directory (directory only; no free-tier or identity verification implied)", responses: { "200": { description: "Catalog page with facets" } } } },
+    "/api/v1/ecosystem/detect/local-runtimes": { post: { security: [{ bearerAuth: [] }], summary: "Detect already-running local model servers on the API host loopback (read-only; identity unverified)", responses: { "200": { description: "Detected servers" } } } },
+    "/api/v1/ecosystem/detect/coding-agents": { post: { security: [{ bearerAuth: [] }], summary: "Detect coding-agent executables on the API host PATH (never runs a task)", responses: { "200": { description: "Detected agents" } } } },
+    "/api/v1/ecosystem/systems": { get: { security: [{ bearerAuth: [] }], summary: "List connected external AI systems with verified connection state and cost basis", responses: { "200": { description: "Systems; no credentials are returned" } } } },
+    "/api/v1/ecosystem/systems/{systemId}": { get: { security: [{ bearerAuth: [] }], summary: "System detail with per-model cost source and free-route eligibility", responses: { "200": { description: "System and models" }, "404": { description: "Unknown system" } } } },
     "/api/v1/providers": { get: { security: [{ bearerAuth: [] }], summary: "List provider configurations", responses: { "200": { description: "Provider list; credentials are never returned" } } }, post: { security: [{ bearerAuth: [] }], summary: "Create a disabled provider configuration", responses: { "201": { description: "Provider configuration" } } } },
     "/api/v1/providers/{providerId}/models": { get: { security: [{ bearerAuth: [] }], summary: "List configured provider models", responses: { "200": { description: "Model list" } } }, post: { security: [{ bearerAuth: [] }], summary: "Configure a disabled model", responses: { "201": { description: "Model metadata saved" } } } },
+    "/api/v1/providers/{providerId}/quota": { get: { security: [{ bearerAuth: [] }], summary: "Operator-declared limits with measured usage per UTC window", responses: { "200": { description: "Limits and usage" } } }, put: { security: [{ bearerAuth: [] }], summary: "Replace the declared limits for a connection (REQUESTS or TOKENS per MINUTE, DAY or MONTH)", responses: { "200": { description: "Updated limits and usage" } } } },
     "/api/v1/providers/{providerId}/usage": { get: { security: [{ bearerAuth: [] }], summary: "Read the authenticated FreeLLMAPI usage ledger", responses: { "200": { description: "Monthly usage and per-key caps" } } } },
     "/api/v1/models": { get: { security: [{ bearerAuth: [] }], summary: "List currently available models", responses: { "200": { description: "Available models" } } } },
     "/api/v1/model-policies": { get: { security: [{ bearerAuth: [] }], summary: "Get global model visibility policy", responses: { "200": { description: "Model visibility settings" } } }, put: { security: [{ bearerAuth: [] }], summary: "Update global model visibility policy", responses: { "200": { description: "Updated model visibility settings" } } } },
     "/api/v1/platform/model-policies": { get: { security: [{ bearerAuth: [] }], summary: "Read platform-wide model policy (platform owner)", responses: { "200": { description: "Platform model policy" } } }, put: { security: [{ bearerAuth: [] }], summary: "Update platform-wide model policy (platform owner)", responses: { "200": { description: "Updated platform model policy" } } } },
     "/api/v1/models/route-preview": { post: { security: [{ bearerAuth: [] }], summary: "Select a compatible model without calling its provider", responses: { "200": { description: "Selection and decision reasons" } } } },
     "/api/v1/projects/{projectId}/ai/execute": { post: { security: [{ bearerAuth: [] }], summary: "Execute a project-scoped request through central model routing and the provider gateway", responses: { "200": { description: "Model output and routing evidence" }, "403": { description: "Project or execution permission denied" } } } },
+    "/p/{projectId}/v1/messages": { post: { security: [{ bearerAuth: [] }], summary: "Anthropic Messages-compatible chat (text only, optional SSE streaming). model is \"auto\" or \"<providerKey>/<modelId>\"", responses: { "200": { description: "Anthropic-format message or SSE stream" } } } },
+    "/p/{projectId}/v1/responses": { post: { security: [{ bearerAuth: [] }], summary: "OpenAI Responses-compatible text generation (optional SSE streaming)", responses: { "200": { description: "Responses-format object or SSE stream" } } } },
     "/api/v1/agents": { get: { security: [{ bearerAuth: [] }], summary: "List agents", responses: { "200": { description: "Tenant-scoped agent registry" } } }, post: { security: [{ bearerAuth: [] }], summary: "Create an agent and immutable initial version", responses: { "201": { description: "Agent created" } } } },
     "/api/v1/agents/{agentId}/versions": { post: { security: [{ bearerAuth: [] }], summary: "Publish an immutable draft version", responses: { "201": { description: "Version created" } } } },
     "/api/v1/agents/{agentId}/evaluations": { get: { security: [{ bearerAuth: [] }], summary: "Read agent evaluation records", responses: { "200": { description: "Evaluation records" } } }, post: { security: [{ bearerAuth: [] }], summary: "Record a scored agent evaluation", responses: { "201": { description: "Evaluation recorded" } } } },
@@ -132,7 +152,7 @@ function errorResponse(error: unknown, requestId: string): { status: number; bod
   const code = message.split(":", 1)[0] || "INTERNAL_ERROR";
   const known: Record<string, number> = {
     UNAUTHENTICATED: 401, FORBIDDEN: 403, PROJECT_ACCESS_DENIED: 403,
-    PROJECT_NOT_FOUND: 404, TASK_NOT_FOUND: 404, PROVIDER_NOT_FOUND: 404,
+    PROJECT_NOT_FOUND: 404, PROJECT_TOKEN_NOT_FOUND: 404, MCP_SERVER_NOT_FOUND: 404, MCP_SERVER_LIMIT_REACHED: 409, MCP_SERVER_DISABLED: 409, MCP_TOOL_NOT_PERMITTED: 403, CONVERSATION_NOT_FOUND: 404, CONVERSATION_LIMIT_REACHED: 409, CONVERSATION_FULL: 409, PROJECT_TOKEN_LIMIT_REACHED: 409, TASK_NOT_FOUND: 404, PROVIDER_NOT_FOUND: 404,
     AGENT_NOT_FOUND: 404, AGENT_VERSION_NOT_FOUND: 404, AGENT_NOT_AVAILABLE: 404,
     PROJECT_KEY_ALREADY_EXISTS: 409, AGENT_KEY_ALREADY_EXISTS: 409,
     INVALID_CREDENTIALS: 401, "Invalid credentials": 401, CSRF_ORIGIN_REJECTED: 403, CSRF_VALIDATION_FAILED: 403,
@@ -413,7 +433,19 @@ async function route(request: IncomingMessage, response: ServerResponse, request
     return;
   }
 
-  const authenticatedActor = await actorFor(request);
+  // Anthropic SDKs send the credential as x-api-key; accept it only on the project-scoped compatibility routes.
+  if (path.startsWith("/p/") && !request.headers.authorization && typeof request.headers["x-api-key"] === "string") {
+    request.headers.authorization = `Bearer ${request.headers["x-api-key"]}`;
+  }
+  // Project API tokens authenticate only the project-scoped compatibility routes, and only for their own project.
+  const compatRoute = path.match(/^\/p\/([a-zA-Z0-9_-]+)\/v1\//);
+  const presented = typeof request.headers.authorization === "string" && request.headers.authorization.startsWith("Bearer ") ? request.headers.authorization.slice(7).trim() : "";
+  let authenticatedActor: Actor;
+  if (isProjectToken(presented)) {
+    const verified = compatRoute ? await projectTokens.verify(presented, compatRoute[1]!) : null;
+    if (!verified) throw new Error("UNAUTHENTICATED");
+    authenticatedActor = { tenantId: verified.tenantId, userId: verified.userId, sessionId: "", passwordChangeRequired: false, csrfTokenHash: null, mechanism: "bearer", token: "", expiresAt: new Date(Date.now() + 60_000) };
+  } else authenticatedActor = await actorFor(request);
   const actor = { ...authenticatedActor, projectId: "" };
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) requireActorCsrf(request, actor);
   if (actor.mechanism === "cookie" && path !== "/api/v1/auth/logout") {
@@ -753,6 +785,49 @@ async function route(request: IncomingMessage, response: ServerResponse, request
     send(response, 201, await tasks.create(actor, taskMatch[1]!, await readJson(request)), requestId);
     return;
   }
+  if (path === "/api/v1/catalog/providers" && method === "GET") {
+    const params = z.object({
+      q: z.string().max(100).optional(),
+      category: z.enum(CATALOG_CATEGORIES).optional(),
+      accessModel: z.enum(ACCESS_MODELS).optional(),
+      connectorState: z.enum(CONNECTOR_STATES).optional(),
+      systemType: z.enum(SYSTEM_TYPES).optional(),
+      integrationStatus: z.enum(INTEGRATION_STATUSES).optional(),
+      keyRequirement: z.enum(KEY_REQUIREMENTS).optional(),
+      limit: z.coerce.number().int().min(1).max(200).optional(),
+      offset: z.coerce.number().int().min(0).optional(),
+    }).strict().parse(Object.fromEntries(url.searchParams));
+    send(response, 200, catalog.list(params), requestId);
+    return;
+  }
+  const catalogMatch = path.match(/^\/api\/v1\/catalog\/providers\/([a-z0-9-]{1,80})$/);
+  if (catalogMatch && method === "GET") {
+    const entry = catalog.get(catalogMatch[1]!);
+    if (!entry) { send(response, 404, { code: "CATALOG_ENTRY_NOT_FOUND", message: "Catalog entry not found", requestId, retryable: false }, requestId); return; }
+    send(response, 200, entry, requestId);
+    return;
+  }
+  if (path === "/api/v1/ecosystem/detect/local-runtimes" && method === "POST") {
+    requireActorCsrf(request, actor);
+    send(response, 200, await ecosystem.detectRuntimes(actor), requestId);
+    return;
+  }
+  if (path === "/api/v1/ecosystem/detect/coding-agents" && method === "POST") {
+    requireActorCsrf(request, actor);
+    send(response, 200, await ecosystem.detectAgents(actor), requestId);
+    return;
+  }
+  if (path === "/api/v1/ecosystem/systems" && method === "GET") {
+    send(response, 200, await ecosystem.listSystems(actor), requestId);
+    return;
+  }
+  const ecosystemMatch = path.match(/^\/api\/v1\/ecosystem\/systems\/([a-zA-Z0-9_-]{1,64})$/);
+  if (ecosystemMatch && method === "GET") {
+    const system = await ecosystem.getSystem(actor, ecosystemMatch[1]!);
+    if (!system) { send(response, 404, { code: "ECOSYSTEM_SYSTEM_NOT_FOUND", message: "System not found", requestId, retryable: false }, requestId); return; }
+    send(response, 200, system, requestId);
+    return;
+  }
   const providerMatch = path.match(/^\/api\/v1\/providers$/);
   if (providerMatch && method === "GET") {
     send(response, 200, { items: await providers.list(actor) }, requestId);
@@ -765,6 +840,39 @@ async function route(request: IncomingMessage, response: ServerResponse, request
   const providerUsageMatch = path.match(/^\/api\/v1\/providers\/([a-zA-Z0-9_-]+)\/usage$/);
   if (providerUsageMatch && method === "GET") {
     send(response, 200, await providers.getFreeLLMAPIUsage(actor, providerUsageMatch[1]!), requestId);
+    return;
+  }
+  const projectTokenMatch = path.match(/^\/api\/v1\/projects\/([0-9a-fA-F-]{36})\/api-tokens(?:\/([0-9a-fA-F-]{36}))?$/);
+  if (projectTokenMatch) {
+    const [, tokenProjectId, tokenId] = projectTokenMatch;
+    await authorization.assertPermission(actor.tenantId, actor.userId, "platform.manage");
+    await requireWorkflowProjectAccess(actor, tokenProjectId!, method !== "GET");
+    if (!tokenId && method === "GET") { send(response, 200, { items: await projectTokens.list(actor, tokenProjectId!) }, requestId); return; }
+    if (!tokenId && method === "POST") { send(response, 201, await projectTokens.create(actor, tokenProjectId!, await readJson(request)), requestId); return; }
+    if (tokenId && method === "DELETE") { await projectTokens.revoke(actor, tokenProjectId!, tokenId); send(response, 204, null, requestId); return; }
+  }
+  const mcpServerMatch = path.match(/^\/api\/v1\/projects\/([0-9a-fA-F-]{36})\/mcp-servers(?:\/([0-9a-fA-F-]{36})(?:\/(tools|call))?)?$/);
+  if (mcpServerMatch) {
+    const [, mcpProjectId, mcpId, mcpAction] = mcpServerMatch;
+    const write = method !== "GET";
+    await authorization.assertPermission(actor.tenantId, actor.userId, mcpAction === "call" ? "execution.submit" : "platform.manage");
+    await requireWorkflowProjectAccess(actor, mcpProjectId!, write);
+    if (!mcpId && method === "GET") { send(response, 200, { items: await mcpRegistry.list(actor, mcpProjectId!) }, requestId); return; }
+    if (!mcpId && method === "POST") { send(response, 201, await mcpRegistry.create(actor, mcpProjectId!, await readJson(request)), requestId); return; }
+    if (mcpId && !mcpAction && method === "PATCH") { send(response, 200, await mcpRegistry.update(actor, mcpProjectId!, mcpId, await readJson(request)), requestId); return; }
+    if (mcpId && !mcpAction && method === "DELETE") { await mcpRegistry.remove(actor, mcpProjectId!, mcpId); send(response, 204, null, requestId); return; }
+    if (mcpId && mcpAction === "tools" && method === "GET") { send(response, 200, { items: await mcpRegistry.discover(actor, mcpProjectId!, mcpId) }, requestId); return; }
+    if (mcpId && mcpAction === "call" && method === "POST") { send(response, 200, await mcpRegistry.callTool(actor, mcpProjectId!, mcpId, await readJson(request)), requestId); return; }
+  }
+  const providerQuotaMatch = path.match(/^\/api\/v1\/providers\/([a-zA-Z0-9_-]+)\/quota$/);
+  if (providerQuotaMatch && (method === "GET" || method === "PUT")) {
+    const providerId = providerQuotaMatch[1]!;
+    await authorization.assertPermission(actor.tenantId, actor.userId, "provider.manage");
+    const exists = await withTenantTransaction({ tenantId: actor.tenantId, projectId: "" }, (tx) => tx.providerConnection.findFirst({ where: { id: providerId, tenantId: actor.tenantId }, select: { id: true } }));
+    if (!exists) { send(response, 404, { code: "PROVIDER_NOT_FOUND", message: "Provider connection not found", requestId, retryable: false }, requestId); return; }
+    const scope = { tenantId: actor.tenantId, projectId: "" };
+    if (method === "PUT") await providerRuntime.quota.setLimits(scope, providerId, await readJson(request));
+    send(response, 200, await providerRuntime.quota.status(scope, providerId), requestId);
     return;
   }
   const providerActionMatch = path.match(/^\/api\/v1\/providers\/([a-zA-Z0-9_-]+)\/(test-connection|enable|disable|rotate-key|revoke-key)$/);
@@ -828,6 +936,52 @@ async function route(request: IncomingMessage, response: ServerResponse, request
     send(response, 200, { providerKey: selected.model.providerKey, modelKey: selected.model.key, score: selected.score, reasons: selected.reasons }, requestId);
     return;
   }
+  const compatMatch = path.match(/^\/p\/([a-zA-Z0-9_-]+)\/v1\/(messages|responses)$/);
+  if (compatMatch && method === "POST") {
+    const projectId = compatMatch[1]!;
+    await authorization.assertPermission(actor.tenantId, actor.userId, "execution.submit");
+    await requireWorkflowProjectAccess(actor, projectId, true);
+    const controller = new AbortController();
+    response.on("close", () => { if (!response.writableEnded) controller.abort(); });
+    await runCompat(compatMatch[2] as "messages" | "responses", await readJson(request), providerRouter, { tenantId: actor.tenantId, projectId }, {
+      json: (status, body) => send(response, status, body, requestId),
+      beginStream: () => response.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff", "X-Request-Id": requestId }),
+      write: (chunk) => { response.write(chunk); },
+      end: () => { response.end(); },
+      isClosed: () => response.destroyed || response.writableEnded,
+    }, controller.signal);
+    return;
+  }
+  const conversationMatch = path.match(/^\/api\/v1\/projects\/([0-9a-fA-F-]{36})\/conversations(?:\/([0-9a-fA-F-]{36})(\/messages)?)?$/);
+  if (conversationMatch) {
+    const [, convProjectId, convId, convMessages] = conversationMatch;
+    await authorization.assertPermission(actor.tenantId, actor.userId, "execution.submit");
+    await requireWorkflowProjectAccess(actor, convProjectId!, method !== "GET");
+    const convScope = { tenantId: actor.tenantId, projectId: convProjectId!, userId: actor.userId };
+    if (!convId && method === "GET") { send(response, 200, await conversations.list(convScope), requestId); return; }
+    if (!convId && method === "POST") { send(response, 201, await conversations.create(convScope, await readJson(request)), requestId); return; }
+    if (convId && !convMessages && method === "GET") { send(response, 200, await conversations.get(convScope, convId), requestId); return; }
+    if (convId && !convMessages && method === "DELETE") { await conversations.remove(convScope, convId); send(response, 204, null, requestId); return; }
+    if (convId && convMessages && method === "POST") {
+      const controller = new AbortController();
+      response.on("close", () => { if (!response.writableEnded) controller.abort(); });
+      send(response, 201, await conversations.send(convScope, convId, await readJson(request), controller.signal), requestId);
+      return;
+    }
+  }
+  const mcpMatch = path.match(/^\/p\/([a-zA-Z0-9_-]+)\/v1\/mcp$/);
+  if (mcpMatch) {
+    const projectId = mcpMatch[1]!;
+    await authorization.assertPermission(actor.tenantId, actor.userId, "execution.submit");
+    await requireWorkflowProjectAccess(actor, projectId, method === "POST");
+    const controller = new AbortController();
+    response.on("close", () => { if (!response.writableEnded) controller.abort(); });
+    const outcome = await handleMcp(method, method === "POST" ? await readJson(request) : undefined, providerRouter, { tenantId: actor.tenantId, projectId }, controller.signal);
+    if (outcome.status === 200) send(response, 200, outcome.body, requestId);
+    else if (outcome.status === 202) send(response, 202, null, requestId);
+    else { response.setHeader("Allow", "POST"); send(response, 405, { error: { code: "METHOD_NOT_ALLOWED" } }, requestId); }
+    return;
+  }
   const projectAiExecutionMatch = path.match(/^\/api\/v1\/projects\/([a-zA-Z0-9_-]+)\/ai\/execute$/);
   if (projectAiExecutionMatch && method === "POST") {
     const projectId = projectAiExecutionMatch[1]!;
@@ -880,7 +1034,16 @@ if (require.main === module) {
   const host = process.env.API_HOST ?? "127.0.0.1";
   const server = createApiServer();
   server.listen(port, host, () => process.stdout.write(`Free Online AI Platform API listening on http://${host}:${port}\n`));
-  const shutdown = () => server.close(async () => { await disconnectDatabase(); process.exit(0); });
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    // Stop accepting work, drop idle keep-alive sockets, and never hang on a long stream past the container grace period.
+    const force = setTimeout(() => process.exit(1), 25_000);
+    force.unref();
+    server.close(async () => { await disconnectDatabase().catch(() => undefined); process.exit(0); });
+    server.closeIdleConnections();
+  };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }

@@ -26,7 +26,11 @@
     },
     "files": [
       "src/**/*",
+      "build/icon.png",
       "package.json"
+    ],
+    "extraResources": [
+      { "from": "../../packages/cli", "to": "cli", "filter": ["bin/**/*", "package.json"] }
     ],
     "artifactName": "Free-Online-AI-Platform-${version}-${os}-${arch}.${ext}",
     "mac": {
