@@ -9,12 +9,13 @@
 <p align="center">
   <a href="https://github.com/online-life/free-online-ai-platform/actions/workflows/ci.yml"><img src="https://github.com/online-life/free-online-ai-platform/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white" alt="Node.js 22+">
+  <img src="https://img.shields.io/badge/Runtime-Node.js%2022-339933?logo=node.js&logoColor=white" alt="Node.js 22 runtime">
   <img src="https://img.shields.io/badge/Release-Pre--release-orange" alt="Pre-release">
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="docs/USER-GUIDE.md">User guide</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="#status">Status</a> ·
   <a href="docs/architecture/README.md">Architecture</a> ·
@@ -22,7 +23,7 @@
   <a href="SECURITY.md">Security</a>
 </p>
 
-> **Pre-release.** No stable version, npm package or signed installer is published. [Status](#status) says exactly what works, what is partial and what is not built. Nothing here has been verified against a real third-party service yet; connections are tested with mock upstreams only.
+> **Pre-release.** No stable version, npm package or signed installer is published. [Status](#status) says exactly what works, what is partial and what is not built. PostgreSQL 16 migrations, tenant RLS, quota concurrency and provider-management HTTP flows have been acceptance-tested locally; upstream AI services remain mock-tested only, so no live vendor integration or free quota is claimed.
 
 ## Why
 
@@ -47,6 +48,16 @@ Free AI capacity is scattered across provider keys, gateways, access platforms a
 
 *Captured from the real web build in its signed-out state. Workspace screens need a running API and database; they are not mocked here.*
 
+### How the platform connects
+
+<p align="center"><img src="docs/images/ecosystem-connection-map.svg" alt="Direct providers, hosted gateways, self-hosted gateways and local runtimes connect through one governed platform" width="100%"></p>
+
+The [user guide](docs/USER-GUIDE.md) includes illustrated installation paths for Linux, macOS and Windows, connection steps, terminal operations and the model-routing lifecycle. Authored diagrams explain the architecture; they are not screenshots of a live provider connection.
+
+<p align="center"><img src="docs/images/provider-icon-system.svg" alt="Provider monograms, connector categories and separate integration verification states" width="100%"></p>
+
+Provider marks are colour-coded identifiers; verification and free-cost eligibility are always shown separately. See the [brand guide](docs/branding/README.md) for the visual rules.
+
 ## Features
 
 | Feature | Status |
@@ -57,10 +68,10 @@ Free AI capacity is scattered across provider keys, gateways, access platforms a
 | Automatic model selection with fallback (`POST /api/v1/projects/{id}/ai/execute`) | Implemented; fallback only on retryable errors and before any output |
 | Native Anthropic, Gemini, Cohere, Bedrock adapters | Implemented; mock-tested only, never run against the real services |
 | `/v1/messages` and `/v1/responses` compatibility endpoints | Implemented; mock-tested only |
-| Durable conversations API (`/api/v1/projects/{id}/conversations`, per user and project) | Implemented; unit-tested; migration `0018` never applied to a real database |
-| Project-scoped API tokens for the compatibility endpoints | Implemented; unit-tested; migration `0017` never applied to a real database |
-| Operator-declared provider quota ledger | Implemented; migration `0016` never applied to a real database |
-| **AI Ecosystem** screen: add, test, discover models, enable, edit, rotate key, disconnect | Implemented; mock-tested |
+| Durable conversations API (`/api/v1/projects/{id}/conversations`, per user and project) | Implemented; migration `0018` applied in PostgreSQL 16 acceptance run; API behavior remains unit/mock-tested |
+| Project-scoped API tokens for the compatibility endpoints | Implemented; migration `0017` applied in PostgreSQL 16 acceptance run; token behavior unit-tested |
+| PostgreSQL provider quota counters | Implemented; 11 acceptance checks passed across 4 processes; reservations have no per-reservation ID or expiry yet |
+| **AI Ecosystem** screen: add, test, discover models, enable, edit, rotate key, disconnect | 49/49 HTTP acceptance checks passed on PostgreSQL 16 using a loopback mock upstream |
 | Per-model cost class and routing decision record | Implemented |
 | Provider directory (180 entries) with access-type separation and search API | Implemented; directory only |
 | Local runtime and coding-agent detection | Implemented; detect only, starts nothing |
@@ -72,7 +83,7 @@ Free AI capacity is scattered across provider keys, gateways, access platforms a
 | Image generation through OpenAI-compatible endpoints (adapter operation `IMAGE`) | Implemented; mock-tested only; no console screen |
 | Audio, transcription, video, coding-agent execution, paid section | **Not built** |
 
-Full matrix with notes: [docs/overview/status.md](docs/overview/status.md).
+Full matrix with notes: [docs/overview/status.md](docs/overview/status.md). PostgreSQL evidence and known database limitations: [migration verification record](docs/development/migrations.md).
 
 ## Architecture
 
@@ -140,22 +151,25 @@ Requests name an explicit provider and model; the gateway authenticates, checks 
 
 ## Quick start
 
-Requirements: Node.js 22+, Git, Docker with Compose v2. Linux/macOS also OpenSSL; Windows PowerShell 7 and WSL 2.
+The current end-user path is Docker Compose on one host. Follow the [cross-platform user guide](docs/USER-GUIDE.md) for the exact Linux, macOS, Windows PowerShell and WSL 2 steps.
 
+Linux/macOS/WSL:
 ```bash
 git clone https://github.com/online-life/free-online-ai-platform.git
 cd free-online-ai-platform
-./scripts/free-ai start          # first run sets up secrets and starts services; Windows: ./scripts/free-ai.ps1 start
-./scripts/free-ai url            # prints the web console address
+./scripts/free-ai doctor
+./scripts/free-ai install
+./scripts/free-ai url
 ```
 
-The first start writes a private `.env` with the bootstrap token and encryption key. **Back it up with PostgreSQL before upgrading.** Open the console and follow [First use](docs/getting-started/first-use.md): create the owner, enable external systems, connect and test a gateway or local runtime, enable it.
-
-CLI commands: `install`, `start`, `stop`, `restart`, `status`, `doctor`, `logs`, `backup`, `config`, `url`, `api-url`, `version`, `update`, `uninstall`, `help`.
-
-- **npm:** package `free-online-ai-platform` / command `free-ai` is **not published**; do not run the global install yet.
-- **Desktop shell:** `apps/desktop` (Electron; NSIS, DMG/ZIP, AppImage/DEB/RPM configured). Unsigned, not built or published. See [installation](docs/installation/README.md#desktop-shell).
-- **From source:** see [Development](docs/development/README.md).
+Windows PowerShell 7 (with Docker Desktop Linux containers and WSL 2):
+```powershell
+git clone https://github.com/online-life/free-online-ai-platform.git
+Set-Location free-online-ai-platform
+.\scripts\free-ai.ps1 doctor
+.\scripts\free-ai.ps1 install
+.\scripts\free-ai.ps1 url
+```
 
 ## Configuration
 
@@ -189,7 +203,7 @@ pnpm typecheck && pnpm web:typecheck && pnpm runtime:typecheck
 pnpm test                        # focused security, permission, secret-leak and integration tests (mock based)
 ```
 
-Optional PostgreSQL runs (also `pnpm acceptance:rls`, `pnpm acceptance:quota`; see [migrations](docs/development/migrations.md)) against a dedicated empty `*_acceptance` PostgreSQL database: `pnpm acceptance:ecosystem` and `pnpm acceptance:ecosystem-browser` (needs `playwright`). Both use a loopback mock upstream only. See [Development](docs/development/README.md).
+PostgreSQL 16 acceptance evidence is recorded in [migrations](docs/development/migrations.md): 27 RLS checks, 11 quota checks and 49 HTTP ecosystem checks passed; the ecosystem upstream is a loopback mock. Reproduction scripts require a dedicated disposable loopback database named `*_acceptance`. See [Development](docs/development/README.md).
 
 ## Status
 
@@ -199,14 +213,14 @@ Optional PostgreSQL runs (also `pnpm acceptance:rls`, `pnpm acceptance:quota`; s
 | Encrypted provider keys, key rotation | Implemented (no re-encryption tool for existing rows) |
 | OpenAI-compatible gateway, free-only eligibility | Implemented; streaming mock-tested |
 | Provider directory, integration records, cost classes | Implemented; no vendor verification |
-| AI Ecosystem screen, detection, routing decision record | Implemented; mock-tested only; never run against a real FreeLLMAPI, Ollama, etc. |
+| AI Ecosystem screen, detection, routing decision record | HTTP acceptance-tested on PostgreSQL 16 with a loopback mock; no real FreeLLMAPI, Ollama or vendor connection verified |
 | Agents, workflow runs, approvals | Constrained model-only steps |
 | Execution runtime (Bubblewrap) | Linux only |
-| Web console | Partial; no chat window |
-| Declared limits and measured usage per connection (AI Ecosystem → card) | Implemented; unit-tested rendering; not run against a live API |
+| Web console | Partial; chat page implemented; no streaming, attachments or export yet |
+| Declared limits and measured usage per connection (AI Ecosystem → card) | Implemented; local counters acceptance-tested; provider-native remaining quota is not synchronized |
 | Audio, transcription, video | Not built |
 | MCP client library (allow-listed tools, SSRF-guarded; mock-tested) | Implemented |
-| MCP server registry API (per-project servers, stored tool allow-lists; mock-tested) | Implemented; no console screen |
+| MCP server registry API (per-project servers, stored tool allow-lists; mock-tested) | Implemented; migration `0019` applied in PostgreSQL 16 acceptance run; no console screen |
 | MCP registry screen, per-call approvals, authenticated MCP servers | Not built |
 | `free-ai chat` one-shot prompt through a running platform with a project API token | Implemented; tested against a mock server |
 | Chat page in the web console and desktop app (persistent conversations) | Implemented; rendering unit-tested; not run against a live API; no streaming, attachments or export |
@@ -217,7 +231,7 @@ Optional PostgreSQL runs (also `pnpm acceptance:rls`, `pnpm acceptance:quota`; s
 
 ## Roadmap
 
-In order of dependency, subject to owner approval of each slice: verify the first gateway, local runtime and native adapters against real instances; budgets; durable conversations; coding-agent execution; media; MCP client and tool permissions; the separate paid section; signed installers and npm publication.
+In order of dependency, subject to owner approval of each slice: redesign quota reservations as expiring idempotent records; close Providers console gaps; verify selected gateways and local runtimes against real instances; add coding-agent execution with sandbox and approvals; complete MCP console and per-call approvals; media; the separate paid section; clean-machine Docker/Native installation, backup-script, upgrade and recovery tests; signed installers and npm publication.
 
 ## Contributing
 
@@ -225,7 +239,7 @@ See [docs/contributing](docs/contributing/README.md). Keep changes small, never 
 
 ## Documentation
 
-[Documentation index](docs/README.md) · [Brand and design system](docs/branding/README.md) · [API](docs/api/README.md) · [Troubleshooting](docs/troubleshooting/README.md)
+[User guide](docs/USER-GUIDE.md) · [Documentation index](docs/README.md) · [Brand and design system](docs/branding/README.md) · [API](docs/api/README.md) · [Troubleshooting](docs/troubleshooting/README.md)
 
 ## License
 

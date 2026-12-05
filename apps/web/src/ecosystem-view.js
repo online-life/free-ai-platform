@@ -1,3 +1,4 @@
+import { providerMark } from "./provider-identity.js";
 // Pure renderers for the AI Ecosystem screen. They only turn API read-model
 // objects into escaped HTML; they never receive, build or echo credentials.
 export const SYSTEM_CHOICES = Object.freeze([
@@ -88,7 +89,7 @@ export function renderSystemCard(system) {
   const assumptions = system.assumptions.map((code) => `<li>${escapeHtml(label(ASSUMPTION_LABELS, code))}</li>`).join("");
   return `<article class="provider-card ecosystem-card" data-system-id="${id}">
     <div class="provider-heading">
-      <div class="task-row provider-title-row"><span class="task-marker">${system.enabled ? "●" : "○"}</span><span><strong>${escapeHtml(system.name)}</strong><small>${escapeHtml(system.flavorLabel || "Undeclared")} · ${escapeHtml(label(KIND_LABELS, system.systemKind))}</small></span></div>
+      <div class="task-row provider-title-row">${providerMark(system.flavor || system.systemKind, system.name)}<span class="task-marker">${system.enabled ? "●" : "○"}</span><span><strong>${escapeHtml(system.name)}</strong><small>${escapeHtml(system.flavorLabel || "Undeclared")} · ${escapeHtml(label(KIND_LABELS, system.systemKind))}</small></span></div>
       <div class="provider-actions">
         <button class="text-button eco-test" data-id="${id}">Test connection</button>
         <button class="text-button eco-toggle" data-id="${id}" data-enabled="${system.enabled}">${system.enabled ? "Disable" : "Enable"}</button>
@@ -127,7 +128,7 @@ export function renderModelRow(model, systemId) {
     cost.verifiedAt ? `verified ${formatTime(cost.verifiedAt)}` : null,
     cost.expiresAt ? `expires ${formatTime(cost.expiresAt)}` : null,
   ].filter(Boolean).join(" · ");
-  return `<article class="provider-model eco-model"><div><strong>${escapeHtml(model.displayName)}</strong><small>Cost class: ${escapeHtml(model.costClass || "UNKNOWN_COST")}</small><small>${escapeHtml(model.modelId)} · ${escapeHtml(model.billingMode)} · ${escapeHtml(model.freeTierStatus)} · ${model.enabled ? "enabled" : "not enabled"}</small><small>${escapeHtml(detail)}</small><small>${model.freeRoute.eligible ? "Eligible for the free route" : "Blocked from the free route:"}</small>${blockers ? `<ul class="eco-blockers">${blockers}</ul>` : ""}${systemId ? `<small class="eco-model-error" role="status"></small>` : ""}</div>${systemId ? `<button class="text-button eco-model-toggle" data-system="${escapeHtml(systemId)}" data-model="${escapeHtml(model.modelId)}" data-enabled="${model.enabled ? "true" : "false"}">${model.enabled ? "Disable model" : "Enable model"}</button>` : ""}</article>`;
+  return `<article class="provider-model eco-model"><div class="eco-model-identity">${providerMark("MODEL", model.displayName)}<div><strong>${escapeHtml(model.displayName)}</strong><small>Cost class: ${escapeHtml(model.costClass || "UNKNOWN_COST")}</small><small>${escapeHtml(model.modelId)} · ${escapeHtml(model.billingMode)} · ${escapeHtml(model.freeTierStatus)} · ${model.enabled ? "enabled" : "not enabled"}</small><small>${escapeHtml(detail)}</small><small>${model.freeRoute.eligible ? "Eligible for the free route" : "Blocked from the free route:"}</small>${blockers ? `<ul class="eco-blockers">${blockers}</ul>` : ""}${systemId ? `<small class="eco-model-error" role="status"></small>` : ""}</div></div>${systemId ? `<button class="text-button eco-model-toggle" data-system="${escapeHtml(systemId)}" data-model="${escapeHtml(model.modelId)}" data-enabled="${model.enabled ? "true" : "false"}">${model.enabled ? "Disable model" : "Enable model"}</button>` : ""}</article>`;
 }
 
 export function renderModelList(models, systemId) {
@@ -154,7 +155,7 @@ export function renderDirectoryRows(items) {
   if (!items.length) return "<p>No directory entries match.</p>";
   return `<div class="model-table">${items.map((entry) => {
     const i = entry.integration;
-    return `<article class="model-row eco-directory-row"><strong>${escapeHtml(entry.name)}</strong><span>${escapeHtml(i.systemType)} · ${escapeHtml(label(KEY_LABELS, i.keyRequirement))}</span><small>Integration: ${escapeHtml(i.status)}${i.verification.mockTested ? " (tested with mocks only)" : ""} · not verified against the real service</small><small>${escapeHtml(i.statusBasis)}</small>${i.blockedOn ? `<small>${escapeHtml(label(BLOCK_ON_LABELS, i.blockedOn))}</small>` : ""}</article>`;
+    return `<article class="model-row eco-directory-row"><div class="eco-directory-identity">${providerMark(entry.name, entry.name)}<strong>${escapeHtml(entry.name)}</strong></div><span>${escapeHtml(i.systemType)} · ${escapeHtml(label(KEY_LABELS, i.keyRequirement))}</span><small>Integration: ${escapeHtml(i.status)}${i.verification.mockTested ? " (tested with mocks only)" : ""} · not verified against the real service</small><small>${escapeHtml(i.statusBasis)}</small>${i.blockedOn ? `<small>${escapeHtml(label(BLOCK_ON_LABELS, i.blockedOn))}</small>` : ""}</article>`;
   }).join("")}</div>`;
 }
 

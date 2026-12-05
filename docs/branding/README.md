@@ -13,7 +13,7 @@ Three sources converge on one routing node and leave as one output: many models,
 | Favicon / app icon | [`favicon.svg`](../../assets/brand/favicon.svg) · [`app-icon.svg`](../../assets/brand/app-icon.svg) (desktop PNG: `apps/desktop/build/icon.png`) |
 | Banner / social preview | [`repository-banner.svg`](../../assets/brand/repository-banner.svg) · [`social-preview.svg`](../../assets/brand/social-preview.svg) / `.png` (1280×640) |
 
-The web copies live in `apps/web/assets/`. Provider names in the product are text or a neutral mark; third-party logos are not used as if they were ours.
+The web copies live in `apps/web/assets/`. Known provider and gateway entries use first-party colour-coded monogram marks; unknown systems use a neutral fallback. Third-party logos are not presented as our own.
 
 ## Colour
 
@@ -27,6 +27,25 @@ The web copies live in `apps/web/assets/`. Provider names in the product are tex
 | `--ok` `--warn` `--err` `--info` | green, amber, red, cyan | darker variants | Status; always with a text label |
 
 Gradient: `#42d6ff → #7b83ff → #b58cff`, used for the mark, the accent word in headings and the banner only.
+
+## Provider, model and connector icon system
+
+![Provider and connector identity system](../images/provider-icon-system.svg)
+
+
+The web console uses a consistent icon hierarchy:
+- **Provider identity mark:** a compact, colour-coded monogram for a known provider or gateway preset. It is a UI identifier, not an official vendor logo.
+- **Connector category mark:** semantic identifiers for direct providers, hosted gateways, self-hosted gateway software, local runtimes, coding agents, MCP servers, API infrastructure and media providers.
+- **Model mark:** a neutral model glyph. Model capabilities and modalities must be shown as explicit labels when the API supplies verified capability metadata; never infer image/audio/video support from a model name or logo.
+- **Integration state:** a separate text badge (directory-only, preset, mock-tested, real-service verified, failed, disabled). Brand colour never means verified or free.
+
+Known provider monograms use a restrained provider-specific accent on a shared surface. Unknown systems fall back to the neutral AI mark. Do not scrape or redraw third-party trademarks and do not imply vendor endorsement. Official logos may be added only from a permitted, attributable asset source, with an attribution/licence record and a neutral fallback. All marks include accessible text labels and remain legible in dark and light themes.
+
+Status colour is independent from provider colour: green = healthy/passed, amber = attention/stale/pending, red = failed/blocked, cyan = information/active, grey = unknown/not tested. Every status colour is paired with visible text.
+
+## Screenshots and visual documentation
+
+The user guide includes authored SVG diagrams for the installation paths, ecosystem connection model and model-routing lifecycle. Product screenshots must be captured from the actual running web build using a disposable tenant and mock upstream, labelled as demonstration data. Never publish fabricated workspace screens or use screenshots to claim a live provider integration.
 
 ## Type, shape, motion
 
